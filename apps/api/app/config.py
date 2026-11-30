@@ -311,8 +311,42 @@ class Settings(BaseSettings):
             "add one for nginx or a load balancer). 0 = use the socket address."
         ),
     )
+    # Phone test calls from the Package Builder: VoicEra's own telephony account
+    # calls the visitor's phone. Blank provider = phone calls off (browser only).
+    TRY_PHONE_PROVIDER: str = Field(default="", description="plivo, vobiz or mock (local only); blank = off")
+    TRY_PHONE_AUTH_ID: str = Field(default="", description="Auth ID of VoicEra's own telephony account")
+    TRY_PHONE_AUTH_TOKEN: str = Field(default="", description="Auth token of VoicEra's own telephony account")
+    TRY_PHONE_NUMBER: str = Field(
+        default="", description="Caller ID for phone test calls before sign-in (used by the public builder only)"
+    )
+    SANDBOX_PHONE_NUMBER: str = Field(
+        default="", description="Caller ID for phone test calls after sign-in (the Package Builder in the sandbox)"
+    )
+    TRY_FREE_PHONE_CALLS: int = Field(
+        default=1, description="Phone test calls a visitor gets before signing up (per network and per phone number)"
+    )
+    TRY_FREE_PHONE_WINDOW_DAYS: int = Field(default=30, description="How long a used free phone call is remembered")
 
-    @field_validator("DEBUG", "SECURE_ENFORCE_VAULT_CAMPAIGNS", "TELEPHONY_MOCK_ENABLED", mode="before")
+    # Sandbox usage limits (sandbox.voicera.world). See app/services/sandbox_limits.py.
+    SANDBOX_LIMITS_ENABLED: bool = Field(default=True, description="Hold every workspace to the sandbox limits below")
+    SANDBOX_ORGS_PER_IP: int = Field(default=2, description="Organisations one IP address can create; 0 = no limit")
+    SANDBOX_TEST_MINUTES_PER_DAY: int = Field(default=250, description="Call minutes per organisation per day; 0 = no limit")
+    SANDBOX_DAY_UTC_OFFSET_MINUTES: int = Field(
+        default=330, description="The sandbox day starts at midnight at this offset from UTC (330 = India)"
+    )
+    SANDBOX_KB_TEXT_PDF_ONLY: bool = Field(
+        default=True,
+        description="Knowledge base: refuse PDFs with no text layer (scanned or image-only) and PDFs not in English",
+    )
+
+    @field_validator(
+        "DEBUG",
+        "SECURE_ENFORCE_VAULT_CAMPAIGNS",
+        "TELEPHONY_MOCK_ENABLED",
+        "SANDBOX_LIMITS_ENABLED",
+        "SANDBOX_KB_TEXT_PDF_ONLY",
+        mode="before",
+    )
     @classmethod
     def coerce_debug(cls, value: Any) -> bool:
         """Accept common truthy strings; treat anything else as False.

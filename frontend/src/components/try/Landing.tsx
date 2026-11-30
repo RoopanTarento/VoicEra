@@ -9,7 +9,9 @@ import type { DemoTemplate } from "@/lib/api/try-agent";
 
 const DOCS_URL = "https://voicera.mintlify.app/docs/guides";
 
-/** No-login landing: describe the agent (the router picks the template), or start from one of the six templates. */
+/** The builder's first screen: describe the agent (the router picks the
+ * template), or start from one of the six templates. ``workspace`` is the
+ * Package Builder inside the sandbox (no hero, the templates are "packages"). */
 export function Landing({
   templates,
   description,
@@ -18,6 +20,7 @@ export function Landing({
   onTemplate,
   routing,
   notice,
+  workspace = false,
 }: {
   templates: DemoTemplate[];
   description: string;
@@ -26,6 +29,7 @@ export function Landing({
   onTemplate: (templateId: string) => void;
   routing: boolean;
   notice: string;
+  workspace?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   const footer = [
@@ -36,7 +40,10 @@ export function Landing({
 
   return (
     <div className="flex flex-1 flex-col">
-      <section className="mx-auto flex w-full max-w-[960px] flex-1 flex-col px-4 pb-10 pt-14 sm:px-6 sm:pt-20 animate-v-rise">
+      <section
+        className={`mx-auto flex w-full max-w-[960px] flex-1 flex-col animate-v-rise ${workspace ? "pb-6 pt-2" : "px-4 pb-10 pt-14 sm:px-6 sm:pt-20"}`}
+      >
+        {workspace ? null : (
         <div className="flex flex-col items-center gap-4 text-center">
           <h1 className="m-0 text-[34px] font-semibold leading-[1.1] tracking-tight sm:text-[52px]">
             Build a voice agent for any public service.
@@ -44,12 +51,13 @@ export function Landing({
             Talk to it in a minute.
           </h1>
           <p className="m-0 max-w-[56ch] text-[15.5px] font-light leading-relaxed text-v-muted-2 sm:text-[17px]">
-            No sign-up. Pick what it should do, answer three questions, and try a call in your browser.
+            No sign-up. Pick what it should do, answer four questions, and try a call in your browser or on your phone.
           </p>
         </div>
+        )}
 
         <form
-          className={`mt-10 flex flex-col gap-3 rounded-[20px] border bg-white px-5 pb-4 pt-4 transition-colors sm:px-6 ${
+          className={`${workspace ? "" : "mt-10"} flex flex-col gap-3 rounded-[20px] border bg-white px-5 pb-4 pt-4 transition-colors sm:px-6 ${
             focused ? "border-v-accent" : "border-v-line"
           }`}
           onSubmit={(e) => {
@@ -78,7 +86,7 @@ export function Landing({
             className="min-h-[84px] w-full resize-none bg-transparent text-[16px] leading-relaxed outline-none placeholder:text-v-faint sm:min-h-[56px]"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[13px] text-v-muted">We&apos;ll match it to the right template.</span>
+            <span className="text-[13px] text-v-muted">We&apos;ll match it to the right {workspace ? "package" : "template"}.</span>
             <Button type="submit" disabled={!description.trim() || routing}>
               {routing ? <Spinner /> : null}
               Build agent
@@ -94,7 +102,7 @@ export function Landing({
 
         <div className="mt-12 flex items-center gap-4">
           <span className="shrink-0 font-mono text-[10.5px] font-semibold uppercase tracking-[.14em] text-v-muted-2">
-            Or start from a template
+            {workspace ? "Or pick a package" : "Or start from a template"}
           </span>
           <span className="h-px flex-1 bg-v-line" />
         </div>
@@ -123,6 +131,7 @@ export function Landing({
         </div>
       </section>
 
+      {workspace ? null : (
       <footer className="flex justify-center gap-6 pb-8 text-[13px] text-v-muted">
         {footer.map((l) => (
           <a
@@ -135,6 +144,7 @@ export function Landing({
           </a>
         ))}
       </footer>
+      )}
     </div>
   );
 }

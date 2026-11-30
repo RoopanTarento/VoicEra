@@ -22,7 +22,7 @@ from app.models.schemas import (
     KnowledgeDocumentResponse,
     KnowledgeUploadResponse,
 )
-from app.services import audit_log, knowledge_service
+from app.services import audit_log, knowledge_service, sandbox_limits
 from app.storage.minio_client import MinIOStorage
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
@@ -122,6 +122,10 @@ async def upload_knowledge_pdf(
                 f"File too large (max {settings.KB_MAX_UPLOAD_BYTES // (1024 * 1024)} MB)"
             ),
         )
+    try:
+        sandbox_limits.check_kb_pdf(content)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
     document_id = knowledge_service.create_document_pending(org_id, file.filename)
     try:

@@ -10,7 +10,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { login } from "@/lib/api-client";
 import { DEMO_TOKEN, saveSession } from "@/lib/auth-storage";
 import { consumeSessionExpiredFlag } from "@/lib/session-timeout";
-import { markWalkthroughPending } from "@/components/walkthrough";
+import { DemoAgentNote } from "@/components/auth/DemoAgentNote";
+import { landingAfterAuth } from "@/lib/first-run";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -41,8 +42,7 @@ export default function SignInPage() {
         orgId: data.org_id,
         role: data.role,
       });
-      if (data.is_first_login) markWalkthroughPending();
-      router.push("/dashboard");
+      router.push(landingAfterAuth(data.is_first_login));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't reach the server. Try again.");
       setSigningIn(false);
@@ -80,9 +80,10 @@ export default function SignInPage() {
             <p className="m-0 text-sm font-light leading-relaxed text-v-muted">
               {sessionExpired
                 ? "Your session has expired due to inactivity. Please log in again to continue."
-                : "Welcome back — sign in to your VoicEra workspace."}
+                : "Welcome back. Sign in to your VoicEra sandbox."}
             </p>
           </div>
+          <DemoAgentNote />
 
           <form
             className="flex flex-col gap-4"
@@ -166,7 +167,7 @@ export default function SignInPage() {
             </Link>
             {" · "}
             <Link href="/" className="font-medium text-v-accent hover:text-v-accent-deep">
-              Try an agent first
+              Build an agent first
             </Link>
           </p>
         </motion.div>

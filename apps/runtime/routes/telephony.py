@@ -17,6 +17,7 @@ from apps.runtime.services.agent_routing import (
     telephony_provider,
 )
 from apps.runtime.services.backend import BackendError, backend_client
+from apps.runtime.services.demo.tools import keeps_no_recordings
 from apps.telephony import (
     build_answer_stream_xml,
     decode_webhook_body,
@@ -141,6 +142,7 @@ async def telephony_answer(request: Request) -> Response:
 
     call_id = query_call_id
     provider = ""
+    record = True
 
     try:
         agent = await backend_client.get_agent(agent_id, org_id)
@@ -150,6 +152,8 @@ async def telephony_answer(request: Request) -> Response:
                 status_code=400,
             )
         provider = telephony_provider(agent)
+        # Public builder test calls keep no audio, at the carrier either.
+        record = not keeps_no_recordings(agent)
 
         if not call_id:
             sid = webhook.provider_call_sid
@@ -184,7 +188,7 @@ async def telephony_answer(request: Request) -> Response:
         )
         return PlainTextResponse(str(exc), status_code=502)
 
-    if provider and webhook.provider_call_sid:
+    if record and provider and webhook.provider_call_sid:
         asyncio.create_task(
             _start_provider_recording(org_id, provider, webhook.provider_call_sid)
         )

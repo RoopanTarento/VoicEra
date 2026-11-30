@@ -22,20 +22,28 @@ from app.models.schemas import (
     UserResponse,
 )
 from app.rbac import BOT_SERVICE_EMAIL  # synthetic subject for service JWTs
-from app.services import login_codes, org_service, user_service
+from app.services import login_codes, org_service, sandbox_limits, user_service
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("/signup", response_model=UserLoginResponse, status_code=status.HTTP_201_CREATED)
-async def sign_up(user_data: UserCreate) -> dict[str, Any]:
-    """Create a user and organisation; caller becomes super_admin and receives a JWT."""
+async def sign_up(user_data: UserCreate, request: Request) -> dict[str, Any]:
+    """Create a user and organisation; caller becomes super_admin and receives a JWT.
+
+    429 when this IP address already created the sandbox's organisations limit."""
+    ip = _request_ip(request)
+    try:
+        sandbox_limits.check_new_org(ip)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     result = user_service.sign_up_user(user_data)
     if result["status"] == "fail":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=result["message"],
         )
+    sandbox_limits.record_org_ip(str(result.get("org_id") or ""), ip)
     return result
 
 

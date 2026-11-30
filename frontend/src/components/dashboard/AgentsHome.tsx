@@ -14,6 +14,7 @@ import {
   EyeOff,
   Laptop,
   MoreVertical,
+  Package,
   Pencil,
   Phone,
   Plus,
@@ -721,7 +722,7 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
             </Link>
           ) : null}
           {can("agents:write") ? (
-            <Link href="/agent-creation">
+            <Link href="/new-agent">
               <Button data-tour="new-agent-button">
                 <Plus className="size-4" strokeWidth={2.2} />
                 New agent
@@ -823,8 +824,14 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
           </p>
           {!query && !showArchived && can("agents:write") ? (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-              <Link href="/agent-creation">
+              <Link href="/package-builder">
                 <Button>
+                  <Package className="size-4" strokeWidth={2} />
+                  Package Builder
+                </Button>
+              </Link>
+              <Link href="/agent-creation?full=1">
+                <Button variant="outline">
                   <Plus className="size-4" strokeWidth={2.2} />
                   Start from scratch
                 </Button>

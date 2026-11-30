@@ -247,6 +247,12 @@ ROUTE_POLICY: dict[tuple[str, str], str] = {
     # The voice runtime's demo tools: X-API-Key checked in the handler.
     ("POST", f"{_P}/try/runtime/tool"): SERVICE,
     ("POST", f"{_P}/try/save"): "agents:write",
+    # phone test calls: the public one (one free call, then sign-up) and the
+    # signed-in Package Builder's (billed to the workspace's test minutes)
+    ("POST", f"{_P}/try/phone"): PUBLIC,
+    ("POST", f"{_P}/try/phone/status"): PUBLIC,
+    ("POST", f"{_P}/try/phone/workspace"): "agents:write",
+    ("GET", f"{_P}/sandbox/limits"): AUTHENTICATED,
     ("POST", f"{_P}/users/login-code"): PUBLIC,
     ("POST", f"{_P}/users/login-code/verify"): PUBLIC,
     ("GET", f"{_P}/members/{{org_id}}"): "members:read",

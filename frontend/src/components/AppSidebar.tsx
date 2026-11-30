@@ -8,10 +8,12 @@ import {
   BookOpen,
   Clock,
   FileText,
+  Gauge,
   Hash,
   KeySquare,
   Layers,
   ListChecks,
+  Package,
   PlayCircle,
   Plug,
   ScrollText,
@@ -57,6 +59,14 @@ export function AppSidebar() {
       label: "Build",
       items: [
         {
+          key: "package-builder",
+          label: "Package Builder",
+          icon: <Package className={iconClass} strokeWidth={1.8} />,
+          active: isRoute("/package-builder"),
+          onClick: () => router.push("/package-builder"),
+          tourId: "nav-package-builder",
+        },
+        {
           key: "agent-builder",
           label: "Agent Builder",
           icon: <Sparkles className={iconClass} strokeWidth={1.8} />,
@@ -67,7 +77,7 @@ export function AppSidebar() {
           key: "dash",
           label: "Agents",
           icon: <User className={iconClass} strokeWidth={1.8} />,
-          active: isRoute("/dashboard"),
+          active: isRoute("/dashboard") || isRoute("/new-agent"),
           onClick: () => router.push("/dashboard"),
           tourId: "nav-agents",
         },
@@ -150,6 +160,14 @@ export function AppSidebar() {
       label: "Workspace",
       items: [
         {
+          key: "sandbox",
+          label: "Your sandbox",
+          icon: <Gauge className={iconClass} strokeWidth={1.8} />,
+          active: isRoute("/sandbox"),
+          onClick: () => router.push("/sandbox"),
+          tourId: "nav-sandbox",
+        },
+        {
           key: "members",
           label: "Members",
           icon: <Users className={iconClass} strokeWidth={1.8} />,
@@ -178,6 +196,7 @@ export function AppSidebar() {
 
   // Hide what the signed-in role can't use (the API enforces it regardless).
   const ITEM_PERMISSION: Record<string, string> = {
+    "package-builder": "agents:write",
     "agent-builder": "copilot:use",
     dash: "agents:read",
     "contact-lists": "lists:read",

@@ -414,7 +414,11 @@ def _sweep_expired() -> None:
     ]
     if not expired:
         return
-    db["CallLogs"].delete_many({"org_id": PREVIEW_ORG_ID, "agent_id": {"$in": expired}})
+    # Phone test calls billed to a signed-in workspace keep their (masked) log:
+    # it's what that workspace's test minutes are counted from.
+    db["CallLogs"].delete_many(
+        {"org_id": PREVIEW_ORG_ID, "agent_id": {"$in": expired}, "billed_org_id": {"$exists": False}}
+    )
     calls.delete_for_agents(PREVIEW_ORG_ID, expired)
     db["Agents"].delete_many({"org_id": PREVIEW_ORG_ID, "agent_id": {"$in": expired}})
 
@@ -544,7 +548,7 @@ def stack_names(language: str) -> dict[str, str]:
 
 def _preview_agent(agent_id: str, preview_token: str) -> dict[str, Any]:
     doc = get_database()["Agents"].find_one(
-        {"org_id": PREVIEW_ORG_ID, "agent_id": agent_id}, {"try_preview": 1, "config.demo": 1, "_id": 0}
+        {"org_id": PREVIEW_ORG_ID, "agent_id": agent_id}, {"try_preview": 1, "config.demo": 1, "agent_category": 1, "_id": 0}
     )
     meta = (doc or {}).get("try_preview") or {}
     if not doc or not preview_token or not secrets.compare_digest(meta.get("token_hash", ""), _token_hash(preview_token)):
@@ -558,7 +562,9 @@ def register_call(agent_id: str, preview_token: str) -> dict[str, Any]:
     """A call id for a preview agent this visitor made (checked by its token)."""
     from app.services import web_call_service
 
-    _preview_agent(agent_id, preview_token)
+    doc = _preview_agent(agent_id, preview_token)
+    if doc.get("agent_category") == "telephony":
+        _set_category(agent_id, "websocket")  # back from a phone test call
     try:
         call = web_call_service.register_web_call(PREVIEW_ORG_ID, agent_id)
     except web_call_service.WebCallError as exc:
@@ -652,3 +658,180 @@ async def save_to_workspace(org_id: str, email: str, answers: dict[str, Any], gr
                 org_id, email, f"{name[:70]} · {secrets.token_hex(2)}", _agent_config(snap, config, opening, models, preview=False)
             )
         raise
+
+
+# --- phone test calls ------------------------------------------------------------------
+#
+# The visitor can take the test call on their own phone instead of in the
+# browser: VoicEra's own telephony account (TRY_PHONE_*) calls them from a
+# number kept for the public builder (TRY_PHONE_NUMBER). Each network and each
+# phone number gets TRY_FREE_PHONE_CALLS such calls; after that it's sign up.
+# Signed-in workspaces call from SANDBOX_PHONE_NUMBER instead, with no free-call
+# cap, billed to their test minutes (billed_org_id on the call log).
+#
+# The visitor's number is used for the dial only: the call log keeps it
+# masked, the free-call record keeps a keyed hash, and nothing logs it.
+
+PHONE_COLLECTION = "TryPhoneCalls"
+_phone_indexes_ready = False
+
+
+class TryPhoneSignup(TryError):
+    """The free phone call is used: the browser offers sign-up (or the browser call)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "You've used your free phone call. Sign up free to keep calling your own phone, or test it in the browser.",
+            status_code=403,
+        )
+
+
+def _phone_collection():
+    global _phone_indexes_ready
+    col = get_database()[PHONE_COLLECTION]
+    if not _phone_indexes_ready:
+        col.create_index("key", name="key_index")
+        days = max(1, settings.TRY_FREE_PHONE_WINDOW_DAYS)
+        col.create_index("at", name="at_ttl", expireAfterSeconds=int(timedelta(days=days).total_seconds()))
+        _phone_indexes_ready = True
+    return col
+
+
+def _keyed(kind: str, value: str) -> str:
+    key = (settings.SECRET_KEY or "voicera-try").encode()
+    return hashlib.sha256(key + f"|{kind}|{value}".encode()).hexdigest()
+
+
+def _phone_provider() -> str:
+    return (settings.TRY_PHONE_PROVIDER or "").strip().lower()
+
+
+def phone_ready(signed_in: bool = False) -> bool:
+    """Whether this server can place phone test calls (before or after sign-in)."""
+    from app.services import agent_telephony_service
+
+    provider = _phone_provider()
+    number = settings.SANDBOX_PHONE_NUMBER if signed_in else settings.TRY_PHONE_NUMBER
+    if not provider or not number.strip() or not (settings.VOICE_SERVER_BASE_URL or "").strip():
+        return False
+    if provider not in agent_telephony_service.supported_providers():
+        return False
+    return provider == "mock" or bool(settings.TRY_PHONE_AUTH_ID.strip() and settings.TRY_PHONE_AUTH_TOKEN.strip())
+
+
+def phone_info() -> dict[str, Any]:
+    """What the builder shows about phone test calls. Caller IDs are VoicEra's
+    own numbers, shown masked all the same."""
+    from apps.pii import mask_phone
+
+    return {
+        "available": phone_ready(False),
+        "workspace_available": phone_ready(True),
+        "caller_id": mask_phone(settings.TRY_PHONE_NUMBER) if phone_ready(False) else None,
+        "workspace_caller_id": mask_phone(settings.SANDBOX_PHONE_NUMBER) if phone_ready(True) else None,
+        "free_calls": max(0, settings.TRY_FREE_PHONE_CALLS),
+    }
+
+
+def _ensure_phone_auth(provider: str) -> None:
+    """The preview workspace calls on VoicEra's telephony account (from settings)."""
+    auth = {"auth_id": settings.TRY_PHONE_AUTH_ID.strip(), "auth_token": settings.TRY_PHONE_AUTH_TOKEN.strip()}
+    if provider == "mock":
+        auth = {"auth_id": auth["auth_id"] or "mock-account", "auth_token": auth["auth_token"] or "mock-token"}
+    current = auth_service.get_provider_auth(PREVIEW_ORG_ID, provider, mask_secrets=False) or {}
+    stored = current.get("auth") or {}
+    if stored.get("auth_id") != auth["auth_id"] or stored.get("auth_token") != auth["auth_token"]:
+        auth_service.upsert_provider_auth(PREVIEW_ORG_ID, provider, auth)
+
+
+def _free_calls_used(ip: str | None, number_key: str) -> int:
+    col = _phone_collection()
+    by_number = col.count_documents({"key": f"num:{number_key}"})
+    by_ip = col.count_documents({"key": f"ip:{_keyed('ip', ip)}"}) if ip else 0
+    return max(by_number, by_ip)
+
+
+def _set_category(agent_id: str, category: str, provider: str | None = None) -> None:
+    """Preview agents switch between a browser call and a phone call; the
+    voice runtime answers a phone call only for a telephony agent."""
+    patch: dict[str, Any] = {"agent_category": category, "telephony": {"provider": provider} if provider else None}
+    get_database()["Agents"].update_one({"org_id": PREVIEW_ORG_ID, "agent_id": agent_id}, {"$set": patch})
+
+
+async def phone_call(
+    agent_id: str, preview_token: str, phone: str, ip: str | None, billed_org_id: str | None = None
+) -> dict[str, Any]:
+    """Call the visitor's phone with their preview agent. ``billed_org_id`` is
+    the signed-in caller's organisation (no free-call cap; its minutes count)."""
+    from apps.pii import mask_phone
+    from app.services import outbound_call_service, sandbox_limits
+
+    signed_in = bool(billed_org_id)
+    _preview_agent(agent_id, preview_token)
+    if not phone_ready(signed_in):
+        raise TryError("Phone test calls aren't set up on this server yet. Test it in the browser.", status_code=503)
+    try:
+        number = outbound_call_service._normalize_phone(phone, field="phone number")
+    except outbound_call_service.OutboundCallError as exc:
+        raise TryError("Enter your mobile number with the country code, like +91 98765 43210.") from exc
+    number_key = _keyed("phone", number)
+    if signed_in:
+        try:
+            sandbox_limits.check_call_start(str(billed_org_id))
+        except sandbox_limits.SandboxLimitError as exc:
+            raise TryError(str(exc), status_code=exc.status_code) from exc
+    elif _free_calls_used(ip, number_key) >= settings.TRY_FREE_PHONE_CALLS:
+        raise TryPhoneSignup()
+
+    provider = _phone_provider()
+    _ensure_preview_org()
+    _ensure_phone_auth(provider)
+    _set_category(agent_id, "telephony", provider)
+    caller_id = settings.SANDBOX_PHONE_NUMBER if signed_in else settings.TRY_PHONE_NUMBER
+    try:
+        result = await outbound_call_service.initiate_outbound_call(
+            PREVIEW_ORG_ID, agent_id, number, from_number=caller_id.strip()
+        )
+    except outbound_call_service.OutboundCallError as exc:
+        logger.warning("Phone test call failed agent=%s status=%s", agent_id, exc.status_code)
+        raise TryError("Couldn't place the call just now. Try again, or test it in the browser.", status_code=502) from exc
+    call_id = str(result.get("call_id") or "")
+    if signed_in and call_id:
+        get_database()["CallLogs"].update_one({"call_id": call_id}, {"$set": {"billed_org_id": billed_org_id}})
+    if not signed_in:
+        now = _now()
+        rows = [{"key": f"num:{number_key}", "at": now}]
+        if ip:
+            rows.append({"key": f"ip:{_keyed('ip', ip)}", "at": now})
+        _phone_collection().insert_many(rows)
+    return {
+        "call_id": call_id,
+        "status": result.get("status") or "ringing",
+        "to": mask_phone(number),
+        "caller_id": mask_phone(caller_id),
+        "max_call_seconds": settings.TRY_CALL_MAX_SECONDS,
+    }
+
+
+_PHONE_DONE = ("completed", "failed", "busy", "no-answer", "no_answer", "canceled", "cancelled", "ended")
+
+
+def phone_status(agent_id: str, preview_token: str, call_id: str) -> dict[str, Any]:
+    """Where the phone test call is: ringing, on the call, or over."""
+    _preview_agent(agent_id, preview_token)
+    doc = get_database()["CallLogs"].find_one(
+        {"org_id": PREVIEW_ORG_ID, "agent_id": agent_id, "call_id": call_id},
+        {"status": 1, "call_response": 1, "duration": 1, "end_time_utc": 1, "_id": 0},
+    )
+    if not doc:
+        raise TryError("That call isn't this agent's.", status_code=404)
+    status = str(doc.get("status") or "initiated").lower()
+    response = str(doc.get("call_response") or "").lower()
+    ended = bool(doc.get("end_time_utc")) or status in _PHONE_DONE
+    duration = doc.get("duration")
+    return {
+        "status": status,
+        "answered": response == "answered" or (isinstance(duration, (int, float)) and duration > 0 and status == "completed"),
+        "ended": ended,
+        "seconds": int(duration) if isinstance(duration, (int, float)) else None,
+    }

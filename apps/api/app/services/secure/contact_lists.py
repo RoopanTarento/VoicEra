@@ -167,12 +167,20 @@ def _first_sheet_path(book: zipfile.ZipFile, names: set[str]) -> str | None:
     return sheets[0] if sheets else None
 
 
+def max_file_bytes() -> int:
+    """The sandbox's per-file limit when its limits are on, else MAX_FILE_BYTES."""
+    from app.services import sandbox_limits
+
+    return sandbox_limits.contact_list_max_bytes() if sandbox_limits.enabled() else MAX_FILE_BYTES
+
+
 def read_rows(filename: str, content: bytes) -> list[list[str]]:
     name = filename.lower()
     if not content:
         raise ContactListError("The file is empty.")
-    if len(content) > MAX_FILE_BYTES:
-        raise ContactListError("The file is too large (10 MB maximum).", status_code=413)
+    limit = max_file_bytes()
+    if len(content) > limit:
+        raise ContactListError(f"The file is too large ({limit // (1024 * 1024)} MB maximum).", status_code=413)
     if name.endswith(".csv"):
         rows = _read_csv(content)
     elif name.endswith(".xlsx"):
@@ -301,7 +309,7 @@ def upload_rules() -> dict[str, Any]:
     """What an upload must look like, for the guidelines shown next to the upload button."""
     return {
         "formats": [".csv", ".xlsx"],
-        "max_bytes": MAX_FILE_BYTES,
+        "max_bytes": max_file_bytes(),
         "max_rows": MAX_ROWS,
         "phone_columns": list(PHONE_ALIASES),
         "name_columns": list(NAME_ALIASES),

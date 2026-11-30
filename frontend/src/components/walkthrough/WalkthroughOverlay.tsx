@@ -313,7 +313,10 @@ export function WalkthroughOverlay({
   onSkip: () => void;
 }) {
   const targetId = step.target;
-  const isIntro = step.presentation === "intro" || !targetId;
+  // A target that never shows up (say, the agent list of an empty workspace):
+  // the step is shown centred instead of waiting for it.
+  const [missingFor, setMissingFor] = useState<string | null>(null);
+  const isIntro = step.presentation === "intro" || !targetId || missingFor === step.id;
   const reduceMotion = useReducedMotion();
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -343,10 +346,12 @@ export function WalkthroughOverlay({
       return;
     }
 
+    const since = Date.now();
     function measure() {
       const el = document.querySelector(`[data-tour="${targetId}"]`);
       if (!el) {
         setTargetRect(null);
+        if (Date.now() - since > 1200) setMissingFor(step.id);
         return;
       }
       setTargetRect(toRect(el.getBoundingClientRect()));
@@ -361,7 +366,7 @@ export function WalkthroughOverlay({
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [isIntro, targetId]);
+  }, [isIntro, targetId, step.id]);
 
   useLayoutEffect(() => {
     const el = cardRef.current;
@@ -446,9 +451,9 @@ export function WalkthroughOverlay({
         }
       : null;
 
-  const skipLabel = stepNumber === 1 ? "Skip the tour" : "Skip the rest";
-  const advanceLabel =
-    stepNumber === 1 ? "Show me" : stepNumber === totalSteps ? "Finish" : "Next";
+  const last = stepNumber === totalSteps;
+  const skipLabel = stepNumber === 1 ? "Skip the tour" : last ? "Close" : "Skip the rest";
+  const advanceLabel = stepNumber === 1 ? "Show me" : last ? "Build an agent" : "Next";
 
   const cardReady = isIntro ? true : Boolean(cardPos && targetRect);
 

@@ -56,6 +56,7 @@ async def dial_contact(
     from_number: str | None = None,
     custom_variables: dict[str, Any] | None = None,
     initiated_by: str,
+    enforce_concurrency: bool = True,
 ) -> dict[str, Any]:
     """Resolve ``contact_id`` for this one dial and place the call."""
     provider = _agent_provider(org_id, agent_id)
@@ -106,6 +107,7 @@ async def dial_contact(
             from_number=from_number,
             custom_variables=scrub_mapping(variables),
             contact_id=contact_id,
+            enforce_concurrency=enforce_concurrency,
         )
     except OutboundCallError as exc:
         security_audit.record(

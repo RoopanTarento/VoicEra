@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.services import agent_service, call_log_service, phone_number_service
+from app.services import agent_service, call_log_service, phone_number_service, sandbox_limits
 from app.services.agent_service import AgentNotFoundError
 from app.services.agent_telephony_service import (
     AgentTelephonyError,
@@ -132,8 +132,13 @@ async def initiate_outbound_call(
     from_number: str | None = None,
     custom_variables: dict[str, Any] | None = None,
     contact_id: str | None = None,
+    enforce_concurrency: bool = True,
 ) -> dict[str, Any]:
     """Validate agent and place an outbound call.
+
+    Sandbox limits apply first: today's test minutes, and (unless the caller
+    already holds a concurrency slot, as the campaign dispatcher does) the
+    number of calls running at once.
 
     Most providers create a CallLog at dial time. VI defers CallLog creation
     until the media WebSocket connects (see :func:`register_outbound_call`).
@@ -150,6 +155,10 @@ async def initiate_outbound_call(
         raise OutboundCallError(str(exc), status_code=404) from exc
 
     provider = _require_telephony_agent(agent)
+    try:
+        sandbox_limits.check_call_start(org_id, concurrency=enforce_concurrency)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise OutboundCallError(str(exc), status_code=exc.status_code) from exc
     normalized_to = _normalize_phone(to_number, field="to_number")
     normalized_from = _resolve_from_number(
         org_id, agent_id, agent, from_number, provider=provider

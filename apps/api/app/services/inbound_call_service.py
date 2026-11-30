@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.services import agent_service, call_log_service
+from app.services import agent_service, call_log_service, sandbox_limits
 from app.services.agent_service import AgentNotFoundError
 from apps.telephony.phone_format import format_e164_for_call_log
 from apps.pii import mask_phone
@@ -107,6 +107,10 @@ def register_inbound_call(
             existing = call_log_service.update_call_log(str(existing["call_id"]), patch)
         return _to_register_response(existing)
 
+    try:
+        sandbox_limits.check_call_start(org_id)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise InboundCallError(str(exc), status_code=exc.status_code) from exc
     provider = telephony_provider or _telephony_provider(agent)
     now = _now_iso()
     call_id = str(uuid.uuid4())

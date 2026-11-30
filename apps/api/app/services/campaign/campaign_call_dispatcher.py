@@ -564,6 +564,8 @@ class CampaignCallDispatcher:
                     from_number=from_number,
                     custom_variables=variables,
                     initiated_by=f"campaign:{campaign_id}",
+                    # The dispatcher already holds this call's concurrency slot.
+                    enforce_concurrency=False,
                 )
             else:
                 result = await initiate_outbound_call(
@@ -572,6 +574,7 @@ class CampaignCallDispatcher:
                     phone_number,
                     from_number=from_number,
                     custom_variables=variables,
+                    enforce_concurrency=False,
                 )
             raw_call_id = result.get("call_id")
             call_id = str(raw_call_id).strip() if raw_call_id else None

@@ -64,6 +64,10 @@ class CallRef(CallRequest):
     call_id: str = Field(min_length=1, max_length=64)
 
 
+class PhoneRequest(CallRequest):
+    phone: str = Field(min_length=7, max_length=24)
+
+
 class TranslateRequest(BaseModel):
     language: str = Field(min_length=1, max_length=8)
     texts: list[str] = Field(max_length=try_agent.MAX_TEXTS)
@@ -113,6 +117,7 @@ async def catalogue() -> dict[str, Any]:
     data = try_agent.catalogue()
     ready = set(try_agent.call_languages())
     data["languages"] = [{**lang, "call_ready": lang["code"] in ready} for lang in data["languages"]]
+    data["phone"] = try_agent.phone_info()
     return data
 
 
@@ -194,6 +199,45 @@ async def call(body: CallRequest) -> dict[str, Any]:
     _enabled()
     try:
         return try_agent.register_call(body.agent_id, body.preview_token)
+    except try_agent.TryError as exc:
+        _raise(exc)
+        raise
+
+
+@router.post("/phone")
+async def phone(body: PhoneRequest, request: Request) -> dict[str, Any]:
+    """Call the visitor's own phone with their preview agent (one free call;
+    403 after that, which the builder turns into a sign-up offer)."""
+    _enabled()
+    try:
+        return await try_agent.phone_call(body.agent_id, body.preview_token, body.phone, _client_ip(request))
+    except try_agent.TryError as exc:
+        _raise(exc)
+        raise
+
+
+@router.post("/phone/workspace")
+async def phone_workspace(
+    body: PhoneRequest, request: Request, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    """Signed in (the Package Builder in the sandbox): the same call, from the
+    sandbox's number, counted against the organisation's test minutes."""
+    _enabled()
+    try:
+        return await try_agent.phone_call(
+            body.agent_id, body.preview_token, body.phone, _client_ip(request), str(current_user.get("org_id") or "")
+        )
+    except try_agent.TryError as exc:
+        _raise(exc)
+        raise
+
+
+@router.post("/phone/status")
+async def phone_status(body: CallRef) -> dict[str, Any]:
+    """Ringing, on the call, or over (the builder polls this during a phone test call)."""
+    _enabled()
+    try:
+        return try_agent.phone_status(body.agent_id, body.preview_token, body.call_id)
     except try_agent.TryError as exc:
         _raise(exc)
         raise

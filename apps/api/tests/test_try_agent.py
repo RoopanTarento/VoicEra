@@ -407,3 +407,114 @@ def test_missing_text_model_says_so(client, monkeypatch):
     monkeypatch.setattr(try_agent, "_NOTICES", {"en": try_agent.builder.NOTICE})
     r = client.post("/api/v1/try/agent", json=KN)
     assert r.status_code == 503 and "AI model" in r.json()["detail"]
+
+
+# --- phone test calls -------------------------------------------------------------------
+
+VISITOR = "+919876500011"
+
+
+@pytest.fixture
+def phone(monkeypatch: pytest.MonkeyPatch):
+    """A configured telephony account with the dial itself faked (no real call)."""
+    from unittest.mock import AsyncMock
+
+    from app.services import outbound_call_service
+
+    monkeypatch.setattr(settings, "TRY_PHONE_PROVIDER", "plivo")
+    monkeypatch.setattr(settings, "TRY_PHONE_AUTH_ID", "MAFAKEAUTHID000000000")
+    monkeypatch.setattr(settings, "TRY_PHONE_AUTH_TOKEN", "fake-token-0000000000000000000000")
+    monkeypatch.setattr(settings, "TRY_PHONE_NUMBER", "+918000000101")
+    monkeypatch.setattr(settings, "SANDBOX_PHONE_NUMBER", "+918000000202")
+    monkeypatch.setattr(settings, "VOICE_SERVER_BASE_URL", "https://voice.example.org")
+    monkeypatch.setattr(try_agent, "_phone_indexes_ready", False)
+    dial = AsyncMock(side_effect=lambda provider, **kw: {"status": "success", "call_uuid": f"sid-{dial.await_count}"})
+    monkeypatch.setattr(outbound_call_service, "initiate_outbound", dial)
+    return dial
+
+
+def _phone(client, prep, number=VISITOR, ip=1, headers=None, path="/api/v1/try/phone"):
+    return client.post(
+        path,
+        json={"agent_id": prep["agent_id"], "preview_token": prep["preview_token"], "phone": number},
+        headers={**_ip(ip), **(headers or {})},
+    )
+
+
+def test_phone_calls_are_off_until_a_telephony_account_is_set(client, secure_db, fake_llm, stack):
+    assert client.get("/api/v1/try/catalogue").json()["phone"]["available"] is False
+    r = _phone(client, _prepare(client, EN))
+    assert r.status_code == 503 and "browser" in r.json()["detail"]
+
+
+def test_one_free_phone_call_then_sign_up(client, secure_db, fake_llm, stack, phone):
+    info = client.get("/api/v1/try/catalogue").json()["phone"]
+    assert info["available"] is True and info["free_calls"] == 1 and info["caller_id"] != "+918000000101"
+    prep = _prepare(client, EN)
+    first = _phone(client, prep)
+    assert first.status_code == 200, first.text
+    assert VISITOR not in first.text and first.json()["to"].endswith("0011")
+    assert phone.await_args.kwargs["from_number"] == "+918000000101" and phone.await_args.kwargs["to_number"] == VISITOR
+    log = secure_db["CallLogs"].find_one({"call_id": first.json()["call_id"]})
+    assert log["to_number"] != VISITOR and "billed_org_id" not in log
+    agent = secure_db["Agents"].find_one({"agent_id": prep["agent_id"]})
+    assert agent["agent_category"] == "telephony" and agent["telephony"]["provider"] == "plivo"
+    # Same network, or the same number from anywhere: sign up first.
+    again = _phone(client, prep)
+    assert again.status_code == 403 and "Sign up" in again.json()["detail"]
+    assert _phone(client, prep, ip=2).status_code == 403
+    assert _phone(client, prep, number="+919876500022", ip=3).status_code == 200
+    # Nothing stored holds the visitor's number in the clear.
+    for name in ("TryPhoneCalls", "CallLogs", "TryTurns"):
+        assert all("9876500011" not in str(doc) for doc in secure_db[name].find({}))
+
+
+def test_a_browser_call_still_works_after_a_phone_call(client, secure_db, fake_llm, stack, phone):
+    prep = _prepare(client, EN)
+    assert _phone(client, prep).status_code == 200
+    r = client.post("/api/v1/try/call", json={"agent_id": prep["agent_id"], "preview_token": prep["preview_token"]})
+    assert r.status_code == 200, r.text
+    assert secure_db["Agents"].find_one({"agent_id": prep["agent_id"]})["agent_category"] == "websocket"
+
+
+def test_phone_call_needs_the_preview_token_and_a_real_number(client, secure_db, fake_llm, stack, phone):
+    prep = _prepare(client, EN)
+    bad = client.post("/api/v1/try/phone", json={"agent_id": prep["agent_id"], "preview_token": "wrong", "phone": VISITOR})
+    assert bad.status_code == 404
+    r = _phone(client, prep, number="call me maybe")
+    assert r.status_code == 400 and "country code" in r.json()["detail"] and "maybe" not in r.json()["detail"]
+    assert phone.await_count == 0
+
+
+def test_phone_status_follows_the_call_log(client, secure_db, fake_llm, stack, phone):
+    prep = _prepare(client, EN)
+    call_id = _phone(client, prep).json()["call_id"]
+    ref = {"agent_id": prep["agent_id"], "preview_token": prep["preview_token"], "call_id": call_id}
+    ringing = client.post("/api/v1/try/phone/status", json=ref).json()
+    assert ringing["status"] == "ringing" and ringing["ended"] is False
+    secure_db["CallLogs"].update_one(
+        {"call_id": call_id},
+        {"$set": {"status": "completed", "call_response": "answered", "end_time_utc": "2026-11-30T10:00:00+00:00", "duration": 64.0}},
+    )
+    done = client.post("/api/v1/try/phone/status", json=ref).json()
+    assert done == {"status": "completed", "answered": True, "ended": True, "seconds": 64}
+    assert client.post("/api/v1/try/phone/status", json={**ref, "preview_token": "wrong"}).status_code == 404
+
+
+def test_signed_in_phone_calls_use_the_sandbox_number_and_its_minutes(client, secure_db, fake_llm, stack, phone):
+    secure_db["Organizations"].insert_one({"org_id": "ws02", "name": "WS", "status": "active"})
+    secure_db["Memberships"].insert_one({"email": "o@ws2.example", "org_id": "ws02", "role": "super_admin"})
+    token = create_access_token({"sub": "o@ws2.example", "org_id": "ws02", "role": "super_admin"})
+    headers = {"Authorization": f"Bearer {token}"}
+    prep = _prepare(client, EN)
+    assert _phone(client, prep, path="/api/v1/try/phone/workspace").status_code in (401, 403)
+    first = _phone(client, prep, headers=headers, path="/api/v1/try/phone/workspace")
+    second = _phone(client, prep, headers=headers, path="/api/v1/try/phone/workspace")
+    assert first.status_code == 200 and second.status_code == 200  # no free-call cap once signed in
+    assert phone.await_args.kwargs["from_number"] == "+918000000202"
+    log = secure_db["CallLogs"].find_one({"call_id": first.json()["call_id"]})
+    assert log["billed_org_id"] == "ws02"
+    # The preview agent expiring keeps the billed log (the workspace's minutes are counted from it).
+    secure_db["Agents"].update_one({"agent_id": prep["agent_id"]}, {"$set": {"try_preview.expires_at": "2000-01-01T00:00:00+00:00"}})
+    try_agent._sweep_expired()
+    assert secure_db["CallLogs"].count_documents({"billed_org_id": "ws02"}) == 2

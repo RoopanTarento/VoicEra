@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, Link2, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, Link2, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
@@ -95,6 +95,9 @@ export function toAnswers(s: Setup): DemoAnswers | null {
 }
 
 /** Back link, "TEMPLATE · Question n of 3", the progress bar, the question and its note, the primary action. */
+/** Department, knowledge, language, and how to take the test call. */
+const QUESTIONS = 4;
+
 function QuestionFrame({
   index,
   template,
@@ -105,7 +108,7 @@ function QuestionFrame({
   action,
   children,
 }: {
-  index: 1 | 2 | 3;
+  index: 1 | 2 | 3 | 4;
   template: DemoTemplate;
   title: string;
   note: string;
@@ -122,11 +125,11 @@ function QuestionFrame({
           {backLabel}
         </button>
         <span className="text-right font-mono text-[10.5px] font-semibold uppercase tracking-[.14em] text-v-muted-2">
-          {template.name} · Question {index} of 3
+          {template.name} · Question {index} of {QUESTIONS}
         </span>
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-2" aria-hidden="true">
-        {[1, 2, 3].map((n) => (
+      <div className="mt-4 grid grid-cols-4 gap-2" aria-hidden="true">
+        {[1, 2, 3, 4].map((n) => (
           <span key={n} className={`h-1 rounded-full ${n <= index ? "bg-v-accent" : "bg-v-track"}`} />
         ))}
       </div>
@@ -166,6 +169,7 @@ export function SectorQuestion({
   onSetup,
   onBack,
   onNext,
+  backLabel = "Templates",
 }: {
   template: DemoTemplate;
   sectors: DemoSector[];
@@ -173,6 +177,8 @@ export function SectorQuestion({
   onSetup: (patch: Partial<Setup>) => void;
   onBack: () => void;
   onNext: () => void;
+  /** "Packages" in the sandbox's Package Builder. */
+  backLabel?: string;
 }) {
   const job = jobOf(template.job);
   const field = COPY[job].field;
@@ -186,7 +192,7 @@ export function SectorQuestion({
       template={template}
       title={template.q1}
       note="Pick a sector, or describe it in your own words."
-      backLabel="Templates"
+      backLabel={backLabel}
       onBack={onBack}
       action={<NextButton disabled={!ready} onClick={onNext} />}
     >
@@ -674,7 +680,7 @@ export function LanguageQuestion({
       title="Which language should it speak?"
       note={`You'll talk to it in this language on the test call.${allReady ? ` All ${catalogue.languages.length} languages are supported by the fixed voice stack.` : ""}`}
       onBack={onBack}
-      action={<NextButton disabled={!selectedReady} onClick={onNext} label="Create my agent" />}
+      action={<NextButton disabled={!selectedReady} onClick={onNext} />}
     >
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {shown.map((l) => {
@@ -713,6 +719,100 @@ export function LanguageQuestion({
           Show all {catalogue.languages.length} languages
         </button>
       ) : null}
+    </QuestionFrame>
+  );
+}
+
+// --- Q4: how to take the test call --------------------------------------------------------
+
+export type Delivery = "browser" | "phone";
+
+/** Browser (the default, over a WebSocket) or the visitor's own phone (over
+ * telephony). Before sign-in the phone gets one free call; after sign-in it
+ * calls from the sandbox's number. */
+export function DeliveryQuestion({
+  template,
+  delivery,
+  onChange,
+  phoneAvailable,
+  callerId,
+  freeCallUsed,
+  workspace,
+  onBack,
+  onNext,
+}: {
+  template: DemoTemplate;
+  delivery: Delivery;
+  onChange: (d: Delivery) => void;
+  phoneAvailable: boolean;
+  callerId: string | null;
+  freeCallUsed: boolean;
+  workspace: boolean;
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  const phoneNote = !phoneAvailable
+    ? "Not set up on this server yet"
+    : workspace
+      ? `We call you from ${callerId ?? "the sandbox number"} · counts toward today's test minutes`
+      : freeCallUsed
+        ? "Your free call is used · sign up free to call again"
+        : `One free call · we call you from ${callerId ?? "a VoicEra number"}`;
+  const options: { id: Delivery; title: string; tag: string; note: string; icon: React.ReactNode; disabled: boolean }[] = [
+    {
+      id: "browser",
+      title: "In my browser",
+      tag: "Default",
+      note: "Talk to it right here with your microphone. Nothing to set up.",
+      icon: <Monitor className="size-5" strokeWidth={1.8} />,
+      disabled: false,
+    },
+    {
+      id: "phone",
+      title: "On my phone",
+      tag: "Telephony",
+      note: phoneNote,
+      icon: <Smartphone className="size-5" strokeWidth={1.8} />,
+      disabled: !phoneAvailable,
+    },
+  ];
+  return (
+    <QuestionFrame
+      index={4}
+      template={template}
+      title="How do you want to take the test call?"
+      note="You can switch any time before the call."
+      onBack={onBack}
+      action={<NextButton disabled={false} onClick={onNext} label="Create my agent" />}
+    >
+      <div role="radiogroup" aria-label="Test call" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {options.map((o) => {
+          const on = delivery === o.id && !o.disabled;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={o.disabled}
+              onClick={() => onChange(o.id)}
+              className={`${choiceClass(on)} min-h-[132px] gap-2 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:border-v-line`}
+            >
+              <span className="flex w-full items-center justify-between gap-3">
+                <span className={`flex size-10 items-center justify-center rounded-full ${on ? "bg-v-fg text-white" : "bg-v-pale text-v-fg"}`}>{o.icon}</span>
+                <span className="rounded-v-sm bg-v-pale px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[.12em] text-v-muted-2">
+                  {o.tag}
+                </span>
+              </span>
+              <span className="flex items-center gap-1.5 text-[18px] font-semibold leading-snug">
+                {o.title}
+                {on ? <Check className="size-4" strokeWidth={2.6} /> : null}
+              </span>
+              <span className="text-[13.5px] leading-snug text-v-muted-2">{o.note}</span>
+            </button>
+          );
+        })}
+      </div>
     </QuestionFrame>
   );
 }

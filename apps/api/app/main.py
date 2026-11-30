@@ -31,6 +31,7 @@ from app.routers import (
     phone_numbers,
     platform,
     rag,
+    sandbox,
     secure,
     try_agent,
     use_cases,
@@ -120,6 +121,7 @@ for _router in (
     rbac_router.router,
     use_cases.router,
     try_agent.router,
+    sandbox.router,
 ):
     app.include_router(_router, prefix=settings.API_V1_PREFIX, dependencies=_guard)
 

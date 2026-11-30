@@ -13,7 +13,8 @@ import { checkEmail } from "@/lib/api/users";
 import { signup } from "@/lib/api-client";
 import { ApiError } from "@/lib/api/http";
 import { saveSession } from "@/lib/auth-storage";
-import { markWalkthroughPending } from "@/components/walkthrough";
+import { DemoAgentNote } from "@/components/auth/DemoAgentNote";
+import { landingAfterAuth } from "@/lib/first-run";
 
 const authInputClass =
   "w-full box-border rounded-v-sm border border-v-line-strong bg-white px-3.5 py-3.5 text-[15.5px] text-v-fg focus:border-v-accent";
@@ -72,7 +73,6 @@ function finishAuth(
     orgName,
     role: data.role,
   });
-  if (data.is_first_login) markWalkthroughPending();
   return null;
 }
 
@@ -208,7 +208,7 @@ function InviteJoin({ token }: { token: string }) {
         setSubmitting(false);
         return;
       }
-      router.push("/dashboard");
+      router.push(landingAfterAuth(data.is_first_login));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Couldn't complete your join. Try again.";
       setError(
@@ -387,7 +387,7 @@ function CreateOrganisationSignup() {
   const [submitting, setSubmitting] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [existingAccount, setExistingAccount] = useState(false);
-  const [createdOrg, setCreatedOrg] = useState<{ orgName: string } | null>(null);
+  const [createdOrg, setCreatedOrg] = useState<{ orgName: string; next: string } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -443,7 +443,7 @@ function CreateOrganisationSignup() {
         setSubmitting(false);
         return;
       }
-      setCreatedOrg({ orgName: organisationName.trim() });
+      setCreatedOrg({ orgName: organisationName.trim(), next: landingAfterAuth(data.is_first_login) });
       setStep(3);
       setSubmitting(false);
     } catch (err) {
@@ -462,16 +462,17 @@ function CreateOrganisationSignup() {
       {step === 3 && createdOrg ? (
         <OrgInviteShare
           orgName={createdOrg.orgName}
-          onContinue={() => router.push("/dashboard")}
+          onContinue={() => router.push(createdOrg.next)}
         />
       ) : step === 1 ? (
         <>
           <div className="flex flex-col gap-2">
-            <h2 className="m-0 text-3xl font-semibold tracking-tight">Create your account</h2>
+            <h2 className="m-0 text-3xl font-semibold tracking-tight">Create your sandbox</h2>
             <p className="m-0 text-sm font-light leading-relaxed text-v-muted">
-              Start in seconds — no card required.
+              Free to build and test. No card required.
             </p>
           </div>
+          <DemoAgentNote />
 
           <form
             className="flex flex-col gap-4"

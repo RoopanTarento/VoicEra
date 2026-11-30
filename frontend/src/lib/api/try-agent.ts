@@ -34,6 +34,17 @@ export function canCall(language: TryLanguage | undefined): boolean {
   return Boolean(language) && language?.call_ready !== false;
 }
 
+/** Phone test calls on this server: VoicEra's own numbers, shown masked. */
+export interface TryPhoneInfo {
+  /** Before sign-in (the public builder). */
+  available: boolean;
+  /** After sign-in (the Package Builder in the sandbox). */
+  workspace_available: boolean;
+  caller_id: string | null;
+  workspace_caller_id: string | null;
+  free_calls: number;
+}
+
 export interface TryCatalogue {
   kb_version: string;
   templates: DemoTemplate[];
@@ -41,6 +52,7 @@ export interface TryCatalogue {
   languages: TryLanguage[];
   demo_language: string;
   max_call_seconds: number;
+  phone?: TryPhoneInfo;
 }
 
 export interface DemoRole {
@@ -249,30 +261,66 @@ export function summariseTryCall(
   return post<TryCallSummary>("/try/summary", { ...ref, transcript });
 }
 
+// --- phone test calls -----------------------------------------------------------------
+
+export interface PhoneCallStarted {
+  call_id: string;
+  status: string;
+  /** The visitor's number, masked. */
+  to: string;
+  caller_id: string;
+  max_call_seconds: number;
+}
+
+export interface PhoneCallStatus {
+  status: string;
+  answered: boolean;
+  ended: boolean;
+  seconds: number | null;
+}
+
+/** Call the visitor's phone with their preview agent. Signed in (``workspace``),
+ * it calls from the sandbox's number and counts toward the workspace's minutes;
+ * signed out, the first call is free and a 403 after that means "sign up". */
+export function startPhoneCall(agentId: string, previewToken: string, phone: string, workspace: boolean): Promise<PhoneCallStarted> {
+  return post<PhoneCallStarted>(
+    workspace ? "/try/phone/workspace" : "/try/phone",
+    { agent_id: agentId, preview_token: previewToken, phone },
+    workspace,
+  );
+}
+
+export function getPhoneCallStatus(ref: CallRef): Promise<PhoneCallStatus> {
+  return post<PhoneCallStatus>("/try/phone/status", ref);
+}
+
+// This browser's free phone call was used (the server is what enforces it; this
+// only lets the builder say so up front).
+const FREE_PHONE_USED_KEY = "voicera.freePhoneCallUsed";
+
+export function markFreePhoneCallUsed(): void {
+  try {
+    localStorage.setItem(FREE_PHONE_USED_KEY, "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+export function freePhoneCallUsed(): boolean {
+  try {
+    return localStorage.getItem(FREE_PHONE_USED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** Signed in: create the tried agent in the active workspace. */
 export function saveTriedAgent(draft: DemoDraft): Promise<{ agent_id: string; name: string }> {
   return post<{ agent_id: string; name: string }>("/try/save", { answers: draft.answers, greeting: draft.greeting ?? null }, true);
 }
 
-// --- sign in with an emailed code -----------------------------------------------------
-
-export interface CodeSignInResult {
-  access_token: string;
-  org_id: string;
-  role: string;
-  is_first_login?: boolean;
-}
-
-export function requestLoginCode(email: string): Promise<{ message: string }> {
-  return post<{ message: string }>("/users/login-code", { email });
-}
-
-export function verifyLoginCode(email: string, code: string): Promise<CodeSignInResult> {
-  return post<CodeSignInResult>("/users/login-code/verify", { email, code });
-}
-
-// --- the agent a visitor built, kept until they sign in -------------------------------
-// Saved to their workspace by the sign-in step, or by the dashboard as a fallback.
+// --- the agent a visitor built, kept until they sign up or sign in ---------------------
+// Saved to their workspace on their first page after signing in (Your sandbox or Agents).
 
 const DEMO_DRAFT_KEY = "voicera.demoDraft";
 const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;

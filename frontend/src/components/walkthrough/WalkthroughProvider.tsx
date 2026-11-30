@@ -2,8 +2,8 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence } from "framer-motion";
-import { usePathname } from "next/navigation";
-import { WALKTHROUGH_STEPS } from "./steps";
+import { usePathname, useRouter } from "next/navigation";
+import { WALKTHROUGH_FINISH_HREF, WALKTHROUGH_STEPS } from "./steps";
 import { consumeWalkthroughPending, readWalkthroughState, writeWalkthroughState } from "./storage";
 import { WalkthroughOverlay } from "./WalkthroughOverlay";
 
@@ -22,6 +22,7 @@ const WalkthroughContext = createContext<WalkthroughContextValue>({
 
 export function WalkthroughProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -57,6 +58,8 @@ export function WalkthroughProvider({ children }: { children: ReactNode }) {
       setActive(false);
       setStepIndex(0);
       writeWalkthroughState(false, 0);
+      // Finished, not skipped: on to the first (or next) agent.
+      router.push(WALKTHROUGH_FINISH_HREF);
       return;
     }
     setStepIndex(next);

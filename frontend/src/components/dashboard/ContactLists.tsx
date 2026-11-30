@@ -41,7 +41,7 @@ function rowNumbers(numbers: number[], total: number): string {
 // Shown until the API's rules load (the API enforces the same limits).
 const FALLBACK_RULES: UploadRules = {
   formats: [".csv", ".xlsx"],
-  max_bytes: 10 * 1024 * 1024,
+  max_bytes: 5 * 1024 * 1024,
   max_rows: 50_000,
   phone_columns: ["phone_number", "phone", "mobile"],
   name_columns: ["name"],

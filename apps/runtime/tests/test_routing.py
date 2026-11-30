@@ -166,3 +166,39 @@ def test_telephony_agent_missing_provider_closes_socket(
         pass
 
     run_telephony_bot_mock.assert_not_awaited()
+
+
+@patch("apps.runtime.routes.telephony._start_provider_recording", new_callable=AsyncMock)
+@patch("apps.runtime.routes.telephony.backend_client.get_agent", new_callable=AsyncMock)
+def test_answer_skips_carrier_recording_for_builder_preview_calls(
+    get_agent_mock: AsyncMock,
+    start_recording_mock: AsyncMock,
+    client: TestClient,
+) -> None:
+    preview = _telephony_agent(provider="plivo")
+    preview["config"] = {"demo": {"template_id": "T-ANSWER", "preview": True}}
+    get_agent_mock.return_value = preview
+    response = client.post(
+        "/answer",
+        params={"agent_id": "agent-1", "org_id": "org-1", "call_id": "call-1"},
+        data={"event": "answer", "CallUUID": "sid-1"},
+    )
+    assert response.status_code == 200 and "<Stream" in response.text
+    start_recording_mock.assert_not_called()
+
+
+@patch("apps.runtime.routes.telephony._start_provider_recording", new_callable=AsyncMock)
+@patch("apps.runtime.routes.telephony.backend_client.get_agent", new_callable=AsyncMock)
+def test_answer_still_starts_carrier_recording_for_workspace_agents(
+    get_agent_mock: AsyncMock,
+    start_recording_mock: AsyncMock,
+    client: TestClient,
+) -> None:
+    get_agent_mock.return_value = _telephony_agent(provider="plivo")
+    response = client.post(
+        "/answer",
+        params={"agent_id": "agent-1", "org_id": "org-1", "call_id": "call-1"},
+        data={"event": "answer", "CallUUID": "sid-1"},
+    )
+    assert response.status_code == 200
+    start_recording_mock.assert_called_once()

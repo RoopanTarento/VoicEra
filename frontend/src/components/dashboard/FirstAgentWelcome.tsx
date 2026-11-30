@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, Building2, Languages, ListChecks, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, Building2, Languages, ListChecks, Package, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { IntentCards } from "@/components/wizard/StartStep";
 
@@ -13,16 +13,24 @@ const STEPS = [
 ];
 
 /** Home for an organisation with no agents yet: what a scheme agent does,
- * the six kinds, and one way in. The full wizard is still a link away. */
+ * the six kinds, and the two ways in (the Package Builder, or from scratch). */
 export function FirstAgentWelcome({ orgName, canBuild }: { orgName?: string; canBuild: boolean }) {
   const cta = canBuild ? (
-    <Link href="/agent-creation">
-      <Button className="!h-12 !px-6 !text-[15px]">
-        <Sparkles className="size-4" strokeWidth={1.9} />
-        Build your scheme discovery agent
-        <ArrowRight className="size-4" strokeWidth={1.9} />
-      </Button>
-    </Link>
+    <div className="flex flex-wrap items-center gap-3">
+      <Link href="/package-builder">
+        <Button data-tour="new-agent-button" className="!h-12 !px-6 !text-[15px]">
+          <Package className="size-4" strokeWidth={1.9} />
+          Start with the Package Builder
+          <ArrowRight className="size-4" strokeWidth={1.9} />
+        </Button>
+      </Link>
+      <Link href="/agent-creation?full=1">
+        <Button variant="outline" className="!h-12 !px-6 !text-[15px]">
+          <PenLine className="size-4" strokeWidth={1.9} />
+          Start from scratch
+        </Button>
+      </Link>
+    </div>
   ) : null;
 
   return (
@@ -77,7 +85,11 @@ export function FirstAgentWelcome({ orgName, canBuild }: { orgName?: string; can
             </li>
           ))}
         </ol>
-        {cta ? <div className="flex flex-wrap items-center gap-4">{cta}</div> : null}
+        {canBuild ? (
+          <Link href="/agent-creation?quick=1" className="self-start text-[14px] font-semibold text-v-accent hover:text-v-accent-deep">
+            Build a scheme discovery agent in four steps
+          </Link>
+        ) : null}
       </section>
     </div>
   );

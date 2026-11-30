@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Monitor, PhoneCall as PhoneIcon, PhoneOff, Smartphone } from "lucide-react";
+import { RoleCard } from "@/components/try/Ready";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Field";
+import { Spinner } from "@/components/ui/Spinner";
+import { getPhoneCallStatus, type CallRef, type DemoRole, type PhoneCallStatus } from "@/lib/api/try-agent";
+
+/** Digits, spaces, dashes and one leading +; at least 10 digits. */
+function looksLikePhone(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  return /^\+?[\d\s-]+$/.test(value.trim()) && digits.length >= 10 && digits.length <= 15;
+}
+
+function clock(total: number): string {
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** On "Your agent is ready", when the visitor chose their phone: their number
+ * and "Call my phone". The number is sent once, for the dial, and never shown back in full. */
+export function PhoneStart({
+  callerId,
+  workspace,
+  starting,
+  blocked,
+  onCall,
+  onBrowser,
+}: {
+  callerId: string | null;
+  workspace: boolean;
+  starting: boolean;
+  /** The free phone call is used (signed out only): offer sign-up instead. */
+  blocked: boolean;
+  onCall: (phone: string) => void;
+  onBrowser: () => void;
+}) {
+  const [phone, setPhone] = useState("+91 ");
+  const valid = looksLikePhone(phone);
+
+  if (blocked) {
+    return (
+      <div className="mt-8 flex w-full flex-col gap-4 rounded-[20px] bg-v-fg px-6 py-6 text-white sm:px-8">
+        <span className="flex size-11 items-center justify-center rounded-full bg-white/10">
+          <Smartphone className="size-5" strokeWidth={1.8} />
+        </span>
+        <div className="flex flex-col gap-1.5">
+          <h2 className="m-0 text-[21px] font-semibold tracking-tight">You&apos;ve used your free phone call</h2>
+          <p className="m-0 text-[14.5px] font-light leading-relaxed text-white/72">
+            Sign up free to keep calling your own phone. Your agent comes with you, and you get 250 test minutes a day.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/signup"
+            className="inline-flex items-center justify-center rounded-v-md bg-white px-5 py-3 text-[15px] font-semibold text-v-fg transition-colors hover:bg-v-pale"
+          >
+            Sign up free
+          </Link>
+          <button type="button" onClick={onBrowser} className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-v-blue-soft hover:text-white">
+            <Monitor className="size-4" strokeWidth={1.9} />
+            Test it in the browser instead
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="mt-8 flex w-full flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid && !starting) onCall(phone.trim());
+      }}
+    >
+      <label htmlFor="try-phone" className="text-[14px] font-semibold">
+        Your mobile number
+      </label>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <Input
+          id="try-phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          maxLength={20}
+          value={phone}
+          onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s-]/g, ""))}
+          placeholder="+91 98765 43210"
+          className="sm:flex-1"
+        />
+        <button
+          type="submit"
+          disabled={!valid || starting}
+          className="inline-flex items-center justify-center gap-2.5 rounded-full bg-v-accent px-7 py-3.5 text-[16px] font-semibold text-white shadow-[var(--v-shadow-primary)] transition-colors hover:bg-v-accent-deep disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {starting ? <Spinner /> : <PhoneIcon className="size-[18px]" strokeWidth={2} />}
+          {starting ? "Calling…" : "Call my phone"}
+        </button>
+      </div>
+      <p className="m-0 text-[13.5px] text-v-muted-2">
+        {workspace
+          ? `We call you from ${callerId ?? "the sandbox number"}. The call counts toward today's test minutes.`
+          : `We call you once, free, from ${callerId ?? "a VoicEra number"}. Your number is used for this call only.`}{" "}
+        <button type="button" onClick={onBrowser} className="font-semibold text-v-accent underline underline-offset-4 hover:text-v-accent-deep">
+          Use the browser instead
+        </button>
+      </p>
+    </form>
+  );
+}
+
+/** While the agent calls the visitor's phone: ringing, on the call, then over.
+ * The browser has no audio here, so the screen follows the call log. */
+export function PhoneLive({
+  callRef,
+  to,
+  role,
+  maxSeconds,
+  onEnded,
+}: {
+  callRef: CallRef;
+  /** The visitor's number, masked by the server. */
+  to: string;
+  role: DemoRole;
+  maxSeconds: number;
+  onEnded: (seconds: number) => void;
+}) {
+  const [status, setStatus] = useState<PhoneCallStatus | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [lost, setLost] = useState(false);
+  // When the visitor picked up (state for the screen, the ref for the poller).
+  const [answeredAt, setAnsweredAt] = useState<number | null>(null);
+  const answeredRef = useRef<number | null>(null);
+  const done = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const started = Date.now();
+    async function poll() {
+      try {
+        const s = await getPhoneCallStatus(callRef);
+        if (cancelled || done.current) return;
+        setStatus(s);
+        const live = s.answered || s.status === "in_progress" || s.status === "in-progress";
+        if (live && answeredRef.current === null) {
+          answeredRef.current = Date.now();
+          setAnsweredAt(answeredRef.current);
+        }
+        if (s.ended) {
+          done.current = true;
+          const fallback = answeredRef.current ? Math.round((Date.now() - answeredRef.current) / 1000) : 0;
+          onEnded(s.seconds ?? fallback);
+        }
+      } catch {
+        if (!cancelled) setLost(true);
+      }
+      // The call can't outlast the preview cap; stop asking well after it.
+      if (!cancelled && !done.current && Date.now() - started > (maxSeconds + 90) * 1000) setLost(true);
+    }
+    void poll();
+    const id = window.setInterval(() => void poll(), 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [callRef, maxSeconds, onEnded]);
+
+  useEffect(() => {
+    if (answeredAt === null) return;
+    const id = window.setInterval(() => setElapsed(Math.round((Date.now() - answeredAt) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [answeredAt]);
+
+  const onCall = answeredAt !== null;
+  const title = onCall ? "You're on the call" : "Calling your phone…";
+  const note = onCall
+    ? "Talk to your agent on your phone. This page shows how it went when you hang up."
+    : `Pick up the call to ${to}. It may take a few seconds to ring.`;
+
+  return (
+    <section className="mx-auto flex w-full max-w-[560px] flex-1 flex-col items-center px-4 pb-16 pt-14 text-center sm:px-6 animate-v-rise">
+      <span className={`relative flex size-24 items-center justify-center rounded-full ${onCall ? "bg-v-accent text-white" : "bg-v-pale text-v-fg"}`}>
+        {onCall ? null : <span className="absolute inset-0 animate-ping rounded-full bg-v-accent/15" />}
+        <Smartphone className="relative size-9" strokeWidth={1.7} />
+      </span>
+      <h1 className="m-0 mt-7 text-[28px] font-semibold tracking-tight sm:text-[32px]">{title}</h1>
+      <p className="m-0 mt-2 max-w-[44ch] text-[15px] text-v-muted-2">{note}</p>
+      {onCall ? <span className="mt-4 font-mono text-[22px] font-semibold tabular-nums">{clock(elapsed)}</span> : null}
+      <div className="mt-8 w-full">
+        <RoleCard role={role} />
+      </div>
+      {lost ? (
+        <div className="mt-6 flex flex-col items-center gap-3">
+          <p className="m-0 text-[13.5px] text-v-muted-2">We can&apos;t see the call&apos;s status from here. If you&apos;ve hung up, see how it went.</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (done.current) return;
+              done.current = true;
+              onEnded(answeredAt ? Math.round((Date.now() - answeredAt) / 1000) : 0);
+            }}
+          >
+            <PhoneOff className="size-4" strokeWidth={1.9} />
+            I&apos;ve hung up
+          </Button>
+        </div>
+      ) : (
+        <p className="m-0 mt-6 font-mono text-[11px] uppercase tracking-[.14em] text-v-muted">
+          {status ? status.status.replace(/[_-]/g, " ") : "placing the call"}
+        </p>
+      )}
+    </section>
+  );
+}

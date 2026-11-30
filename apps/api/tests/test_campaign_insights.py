@@ -9,7 +9,7 @@ from app import rbac
 from app.auth import create_access_token
 from app.config import get_settings
 from app.services import agent_service, campaign_insights, naming
-from app.services.secure import resolution
+from app.services.secure import contact_lists, resolution
 
 ORG_A = "orga01"
 ORG_B = "orgb02"
@@ -129,7 +129,7 @@ def test_contact_list_names_and_files(client):
     bad = client.patch(f"/api/v1/contact-lists/{first['list_id']}", json={"name": "Pune 🌾"}, headers=_h("super_admin"))
     assert bad.status_code == 400 and "can't contain" in bad.json()["detail"]
     rules = client.get("/api/v1/contact-lists/rules", headers=_h("campaign_manager")).json()
-    assert rules["max_bytes"] == 10 * 1024 * 1024 and rules["max_rows"] == 50_000 and rules["formats"] == [".csv", ".xlsx"]
+    assert rules["max_bytes"] == contact_lists.max_file_bytes() and rules["max_rows"] == 50_000 and rules["formats"] == [".csv", ".xlsx"]
     assert client.get("/api/v1/contact-lists/rules", headers=_h("member")).status_code == 403
 
 

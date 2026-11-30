@@ -51,6 +51,9 @@ export function Ready({
   onStart,
   starting,
   error,
+  callArea,
+  startNote = "Uses your microphone. Nothing is saved until you sign in.",
+  extra,
 }: {
   templateName: string;
   languageName: string;
@@ -67,6 +70,11 @@ export function Ready({
   onStart: () => void;
   starting: boolean;
   error: string;
+  /** Replaces the browser call button (the phone call form, say). */
+  callArea?: React.ReactNode;
+  startNote?: string;
+  /** Below the call: e.g. "Save to Agents" in the sandbox's Package Builder. */
+  extra?: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(greeting);
@@ -140,16 +148,21 @@ export function Ready({
         </p>
       ) : null}
 
-      <button
-        type="button"
-        onClick={onStart}
-        disabled={starting || editing}
-        className="mt-8 inline-flex items-center gap-3 rounded-full bg-v-accent px-9 py-4 text-[17px] font-semibold text-white shadow-[var(--v-shadow-primary)] transition-colors hover:bg-v-accent-deep disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Mic className="size-5" strokeWidth={2} />
-        {starting ? "Connecting…" : "Start test call"}
-      </button>
-      <p className="m-0 mt-4 text-center text-[13.5px] text-v-muted-2">Uses your microphone. Nothing is saved until you sign in.</p>
+      {callArea ?? (
+        <>
+          <button
+            type="button"
+            onClick={onStart}
+            disabled={starting || editing}
+            className="mt-8 inline-flex items-center gap-3 rounded-full bg-v-accent px-9 py-4 text-[17px] font-semibold text-white shadow-[var(--v-shadow-primary)] transition-colors hover:bg-v-accent-deep disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Mic className="size-5" strokeWidth={2} />
+            {starting ? "Connecting…" : "Start test call"}
+          </button>
+          <p className="m-0 mt-4 text-center text-[13.5px] text-v-muted-2">{startNote}</p>
+        </>
+      )}
+      {extra}
     </section>
   );
 }

@@ -120,6 +120,32 @@ def test_list_knowledge_documents(_mock_list, knowledge_client: TestClient):
     assert response.json() == []
 
 
+def _text_pdf(text: str) -> bytes:
+    """A one-page PDF with real text on it (empty ``text`` = a page with no text layer)."""
+    stream = (f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET" if text else "0 0 m 100 100 l S").encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
+
+
+MANUAL = "Ration cards are issued within thirty days of a complete application at the taluk office."
+
+
 @patch("app.services.knowledge_service.upload_pdf_to_minio", return_value="k/key.pdf")
 @patch("app.services.knowledge_service.create_document_pending", return_value="doc-1")
 @patch("app.services.knowledge_service.update_document")
@@ -133,12 +159,29 @@ def test_upload_knowledge_pdf(
 ):
     response = knowledge_client.post(
         "/api/v1/knowledge/upload",
-        files={"file": ("manual.pdf", b"%PDF-1.4 test", "application/pdf")},
+        files={"file": ("manual.pdf", _text_pdf(MANUAL), "application/pdf")},
     )
     assert response.status_code == 201
     body = response.json()
     assert body["document_id"] == "doc-1"
     assert body["status"] == "processing"
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (_text_pdf(""), "no readable text"),
+        (b"%PDF-1.4 test", "Couldn't read this PDF"),
+    ],
+)
+@patch("app.services.knowledge_service.create_document_pending")
+def test_upload_refuses_scanned_or_unreadable_pdfs(mock_create, content, message, knowledge_client: TestClient):
+    response = knowledge_client.post(
+        "/api/v1/knowledge/upload",
+        files={"file": ("scan.pdf", content, "application/pdf")},
+    )
+    assert response.status_code == 400 and message in response.json()["detail"]
+    mock_create.assert_not_called()
 
 
 def test_upload_rejects_non_pdf(knowledge_client: TestClient):

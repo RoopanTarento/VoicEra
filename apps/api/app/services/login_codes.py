@@ -22,7 +22,7 @@ from app.config import settings
 from app.database import get_database
 from app.database_init import ROLE_SUPER_ADMIN
 from app.rbac import effective_role
-from app.services import email_service, login_guard, org_service, user_service
+from app.services import email_service, login_guard, org_service, sandbox_limits, user_service
 
 logger = logging.getLogger(__name__)
 
@@ -97,9 +97,14 @@ def _workspace_name(email: str) -> str:
     return email.split("@", 1)[1][:80] or "My workspace"
 
 
-def _create_account(email: str) -> dict[str, Any]:
+def _create_account(email: str, ip: str | None = None) -> dict[str, Any]:
+    try:
+        sandbox_limits.check_new_org(ip)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise CodeError(str(exc), status_code=exc.status_code) from exc
     now = _now().isoformat()
     org = org_service.create_organisation(name=_workspace_name(email), created_by_email=email)
+    sandbox_limits.record_org_ip(org["org_id"], ip)
     db = get_database()
     db["Users"].insert_one({"email": email, "created_at": now, "default_org_id": org["org_id"], "last_logged_in_at": now})
     db["Memberships"].insert_one({"email": email, "org_id": org["org_id"], "role": ROLE_SUPER_ADMIN, "created_at": now})
@@ -133,7 +138,7 @@ def verify_code(email: str, code: str, ip: str | None) -> dict[str, Any]:
 
     user = user_service.find_user(email)
     if not user:
-        return _create_account(email)
+        return _create_account(email, ip)
     email = str(user["email"])
     active, reason = user_service._resolve_active_membership(email, user)
     if not active:

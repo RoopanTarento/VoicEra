@@ -2,40 +2,66 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { CallSummary } from "@/components/try/CallSummary";
-import { CodeSignIn } from "@/components/try/CodeSignIn";
 import { Creating, type CreatedAgent } from "@/components/try/Creating";
 import { Landing } from "@/components/try/Landing";
 import { LiveCall, type EndedCall } from "@/components/try/LiveCall";
+import { PackageBuilderFrame, SaveToAgents } from "@/components/try/PackageBuilderFrame";
+import { PhoneLive, PhoneStart } from "@/components/try/PhoneCall";
 import { Ready } from "@/components/try/Ready";
-import { KnowledgeQuestion, LanguageQuestion, SectorQuestion, keptCards, newSetup, toAnswers, type Setup } from "@/components/try/SetupQuestions";
+import { SandboxFeatures, firstAgentBuilt } from "@/components/try/SandboxFeatures";
+import {
+  DeliveryQuestion,
+  KnowledgeQuestion,
+  LanguageQuestion,
+  SectorQuestion,
+  keptCards,
+  newSetup,
+  toAnswers,
+  type Delivery,
+  type Setup,
+} from "@/components/try/SetupQuestions";
+import { SignUpMenu } from "@/components/try/SignUpMenu";
 import { TryHeader, type TryStep } from "@/components/try/TryHeader";
 import { VoicePreloader } from "@/components/try/VoiceWave";
+import { ApiError } from "@/lib/api/http";
 import {
   canCall,
+  freePhoneCallUsed,
   getDemoSources,
   getTryCatalogue,
+  markFreePhoneCallUsed,
   prepareTryCall,
   registerTryCall,
   routeDescription,
   saveDemoDraft,
+  saveTriedAgent,
+  startPhoneCall,
   translateLines,
   type DemoSources,
+  type PhoneCallStarted,
   type TryCatalogue,
 } from "@/lib/api/try-agent";
 import { getSession } from "@/lib/auth-storage";
 
 const noSubscribe = () => () => {};
 
-type Stage = "landing" | "q1" | "q2" | "q3" | "creating" | "ready" | "call" | "summary" | "signin";
+export type Stage = "landing" | "q1" | "q2" | "q3" | "q4" | "creating" | "ready" | "call" | "phone" | "summary";
 
-const STEP: Partial<Record<Stage, TryStep>> = { q1: 1, q2: 1, q3: 1, creating: 1, ready: 2, summary: 3 };
+const STEP: Partial<Record<Stage, TryStep>> = { q1: 1, q2: 1, q3: 1, q4: 1, creating: 1, ready: 2, summary: 3 };
 
-/** No-login demo builder: describe the agent or pick one of six templates →
- * three questions → the agent is assembled from the knowledge base → test call
- * in the browser → how it went → sign in to launch. */
-export function TryFlow() {
+/** The agent builder: describe the agent or pick one of six templates → four
+ * questions (department, knowledge, language, browser or phone) → the agent is
+ * assembled from the knowledge base → test call → how it went.
+ *
+ * ``public`` is the no-login landing page: the first phone call is free, and
+ * the way on is signing up (the agent is kept for the new workspace).
+ * ``workspace`` is the Package Builder inside the sandbox: phone calls come
+ * from the sandbox's number, and the agent is saved straight to Agents. */
+export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) {
+  const workspace = mode === "workspace";
+  const router = useRouter();
   const [stage, setStage] = useState<Stage>("landing");
   const [catalogue, setCatalogue] = useState<TryCatalogue | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -53,10 +79,20 @@ export function TryFlow() {
   const [startError, setStartError] = useState("");
   const [ended, setEnded] = useState<EndedCall | null>(null);
   const [triedOnce, setTriedOnce] = useState(false);
+  const [delivery, setDelivery] = useState<Delivery>("browser");
+  const [phoneCall, setPhoneCall] = useState<PhoneCallStarted | null>(null);
+  const [phoneBlocked, setPhoneBlocked] = useState(false);
+  const [freeUsedNow, setFreeUsedNow] = useState(false);
+  const [showFeatures, setShowFeatures] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   // Read after hydration (the server never has a session, nor the query string).
   const signedIn = useSyncExternalStore(noSubscribe, () => Boolean(getSession()), () => false);
   const review = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("review") === "1", () => false);
+  const freeUsedBefore = useSyncExternalStore(noSubscribe, freePhoneCallUsed, () => false);
+  // Signed out only: this browser already had its free phone call (the server enforces it).
+  const freeUsed = !workspace && (freeUsedNow || freeUsedBefore);
 
   useEffect(() => {
     getTryCatalogue()
@@ -72,6 +108,14 @@ export function TryFlow() {
   const sector = catalogue?.sectors.find((s) => s.sector_id === setup?.sectorId) ?? null;
   const languageName = catalogue?.languages.find((l) => l.code === setup?.language)?.name ?? "";
   const answers = useMemo(() => (setup ? toAnswers(setup) : null), [setup]);
+  const phoneAvailable = Boolean(workspace ? catalogue?.phone?.workspace_available : catalogue?.phone?.available);
+  const callerId = (workspace ? catalogue?.phone?.workspace_caller_id : catalogue?.phone?.caller_id) ?? null;
+  const onPhone = delivery === "phone" && phoneAvailable;
+  const switchToBrowser = useCallback(() => {
+    setDelivery("browser");
+    setPhoneBlocked(false);
+    setStartError("");
+  }, []);
 
   // A new sector means a new card list, so earlier unticks no longer apply.
   const patch = useCallback(
@@ -150,14 +194,32 @@ export function TryFlow() {
     }
   }
 
+  function keepDraft(text: string, name: string) {
+    // The public builder keeps the agent for the visitor's new workspace; inside
+    // the sandbox it's saved directly, so nothing is left for Agents to pick up.
+    if (!workspace && answers) saveDemoDraft({ answers, greeting: text, label: name });
+  }
+
   function onCreated(result: CreatedAgent) {
     setCreated(result);
     setGreeting(result.agent.greeting);
     setOpening(result.prepared.opening || result.agent.opening);
     setEnglish(result.agent.opening_english);
     setStale(false);
-    if (answers) saveDemoDraft({ answers, greeting: result.agent.greeting, label: result.agent.name });
+    setPhoneBlocked(false);
+    keepDraft(result.agent.greeting, result.agent.name);
+    if (!workspace && firstAgentBuilt()) setShowFeatures(true);
     setStage("ready");
+  }
+
+  /** The preview agent to call: a fresh one when the greeting changed since the last. */
+  async function current(): Promise<CreatedAgent | null> {
+    if (!created || !answers) return null;
+    if (!stale) return created;
+    const prepared = await prepareTryCall(answers, greeting);
+    setOpening(prepared.opening);
+    setStale(false);
+    return { ...created, prepared };
   }
 
   async function startCall() {
@@ -165,14 +227,10 @@ export function TryFlow() {
     setStarting(true);
     setStartError("");
     try {
-      let next = created;
-      if (stale) {
-        const prepared = await prepareTryCall(answers, greeting);
-        next = { ...created, prepared, callId: (await registerTryCall(prepared.agent_id, prepared.preview_token)).call_id };
-        setOpening(prepared.opening);
-        setStale(false);
-      } else if (triedOnce) {
-        next = { ...created, callId: (await registerTryCall(created.prepared.agent_id, created.prepared.preview_token)).call_id };
+      let next = (await current()) ?? created;
+      // The first browser call uses the call id registered while the agent was made.
+      if (stale || triedOnce) {
+        next = { ...next, callId: (await registerTryCall(next.prepared.agent_id, next.prepared.preview_token)).call_id };
       }
       setCreated(next);
       setTriedOnce(true);
@@ -184,6 +242,46 @@ export function TryFlow() {
     }
   }
 
+  async function startPhone(phone: string) {
+    if (!created || !answers) return;
+    setStarting(true);
+    setStartError("");
+    try {
+      const next = (await current()) ?? created;
+      const started = await startPhoneCall(next.prepared.agent_id, next.prepared.preview_token, phone, workspace);
+      if (!workspace) {
+        markFreePhoneCallUsed();
+        setFreeUsedNow(true);
+      }
+      // The summary reads this call's record.
+      setCreated({ ...next, callId: started.call_id });
+      setPhoneCall(started);
+      setTriedOnce(true);
+      setStage("phone");
+    } catch (err) {
+      if (!workspace && err instanceof ApiError && err.status === 403) {
+        // The free phone call was already used (on this network or this number).
+        markFreePhoneCallUsed();
+        setFreeUsedNow(true);
+        setPhoneBlocked(true);
+      } else {
+        setStartError(err instanceof Error ? err.message : "Couldn't place the call.");
+      }
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  const onPhoneEnded = useCallback((seconds: number) => {
+    setEnded({ seconds, transcript: [] });
+    setStage("summary");
+  }, []);
+
+  const callRef = useMemo(
+    () => (created ? { agent_id: created.prepared.agent_id, preview_token: created.prepared.preview_token, call_id: created.callId } : null),
+    [created],
+  );
+
   function changeGreeting(text: string) {
     if (!created || !answers || text === greeting) return;
     const notice = created.agent.notice;
@@ -193,7 +291,7 @@ export function TryFlow() {
     setOpening(parts.length > 1 ? [...parts.slice(0, -1), notice, parts.at(-1)].join(" ") : `${text} ${notice}`);
     setEnglish(null);
     setStale(true);
-    saveDemoDraft({ answers, greeting: text, label: created.agent.name });
+    keepDraft(text, created.agent.name);
     if (answers.language !== "en") {
       translateLines(answers.language, [text])
         .then(({ english: out }) => setEnglish(out[0] ? `${out[0]} (+ the AI and demo notice)` : null))
@@ -201,55 +299,42 @@ export function TryFlow() {
     }
   }
 
-  // Signed in already: straight back to the workspace. Otherwise Sign in (the
-  // code sign-in once an agent exists, so it's saved) and Sign up.
-  const signInLink = signedIn ? (
-    <Link href="/dashboard" className="hover:text-v-fg">
-      Open workspace
-    </Link>
-  ) : (
-    <span className="flex items-center gap-2 sm:gap-4">
-      {created ? (
-        <button type="button" onClick={() => setStage("signin")} className="hover:text-v-fg">
-          Sign in
-        </button>
-      ) : (
-        <Link href="/signin" className="hover:text-v-fg">
-          Sign in
-        </Link>
-      )}
-      <Link
-        href="/signup"
-        className="rounded-v-md border border-v-line-strong bg-white px-3 py-1.5 font-semibold text-v-fg transition-colors hover:border-v-fg"
-      >
-        Sign up
-      </Link>
-    </span>
-  );
+  async function saveToAgents() {
+    if (!answers || !created || saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const saved = await saveTriedAgent({ answers, greeting, label: created.agent.name, savedAt: Date.now() });
+      router.push(`/dashboard?saved=${encodeURIComponent(saved.name)}`);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Couldn't save the agent.");
+      setSaving(false);
+    }
+  }
 
   const agentLabel = [template?.name, sector?.name, languageName].filter(Boolean).join(" · ");
   const back = () => setStage(ended ? "summary" : "ready");
-  const header =
-    stage === "call" ? (
-      <TryHeader right={<span className="text-v-muted-2">{agentLabel}</span>} />
-    ) : stage === "signin" ? (
-      <TryHeader
-        onLogo={back}
-        right={
-          <button type="button" onClick={back} className="inline-flex items-center gap-1.5 hover:text-v-fg">
-            <ArrowLeft className="size-4" strokeWidth={1.9} />
-            Back to my agent
-          </button>
-        }
-      />
-    ) : (
-      <TryHeader step={STEP[stage]} onLogo={() => setStage("landing")} right={stage === "creating" ? null : signInLink} />
-    );
+  const live = stage === "call" || stage === "phone";
+  const rightOfHeader = signedIn ? (
+    <Link
+      href="/dashboard"
+      className="inline-flex items-center rounded-v-md bg-v-fg px-4 py-2 text-[14px] font-semibold text-white transition-colors hover:bg-v-accent"
+    >
+      Open workspace
+    </Link>
+  ) : (
+    <SignUpMenu />
+  );
+  const header = live ? (
+    <TryHeader right={<span className="text-v-muted-2">{agentLabel}</span>} />
+  ) : (
+    <TryHeader step={STEP[stage]} onLogo={() => setStage("landing")} right={stage === "creating" ? null : rightOfHeader} />
+  );
 
   let body: React.ReactNode = null;
   if (!catalogue) {
     body = loadError ? (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-16 text-center">
         <span className="text-[15px] text-v-danger">{loadError}</span>
         <button type="button" onClick={() => window.location.reload()} className="text-[14px] font-semibold text-v-accent hover:text-v-accent-deep">
           Try again
@@ -268,6 +353,7 @@ export function TryFlow() {
         onTemplate={startTemplate}
         routing={routing}
         notice={routeNotice}
+        workspace={workspace}
       />
     );
   } else if (stage === "q1") {
@@ -279,6 +365,7 @@ export function TryFlow() {
         onSetup={patch}
         onBack={() => setStage("landing")}
         onNext={() => setStage("q2")}
+        backLabel={workspace ? "Packages" : undefined}
       />
     );
   } else if (stage === "q2" && sector) {
@@ -301,11 +388,25 @@ export function TryFlow() {
         selected={setup.language}
         onChange={(language) => patch({ language })}
         onBack={() => setStage(setup.sectorId ? "q2" : "q1")}
+        onNext={() => setStage(setup.sectorId ? "q4" : "q1")}
+      />
+    );
+  } else if (stage === "q4") {
+    body = (
+      <DeliveryQuestion
+        template={template}
+        delivery={onPhone ? "phone" : "browser"}
+        onChange={(d) => {
+          setDelivery(d);
+          setPhoneBlocked(false);
+        }}
+        phoneAvailable={phoneAvailable}
+        callerId={callerId}
+        freeCallUsed={freeUsed}
+        workspace={workspace}
+        onBack={() => setStage("q3")}
         onNext={() => {
-          if (!setup.sectorId) {
-            setStage("q1");
-            return;
-          }
+          if (!phoneAvailable) setDelivery("browser");
           setEnded(null);
           setTriedOnce(false);
           setCreated(null);
@@ -320,7 +421,7 @@ export function TryFlow() {
         languageName={languageName}
         expectedCards={sources ? keptCards(setup, sources) + setup.added.reduce((n, a) => n + a.card_count, 0) : null}
         onDone={onCreated}
-        onBack={() => setStage("q3")}
+        onBack={() => setStage("q4")}
       />
     );
   } else if (stage === "ready" && created && answers) {
@@ -341,6 +442,20 @@ export function TryFlow() {
         onStart={() => void startCall()}
         starting={starting}
         error={startError}
+        startNote={workspace ? "Uses your microphone. Save it to Agents whenever it sounds right." : undefined}
+        callArea={
+          onPhone ? (
+            <PhoneStart
+              callerId={callerId}
+              workspace={workspace}
+              starting={starting}
+              blocked={!workspace && (phoneBlocked || freeUsed)}
+              onCall={(phone) => void startPhone(phone)}
+              onBrowser={switchToBrowser}
+            />
+          ) : undefined
+        }
+        extra={workspace ? <SaveToAgents onSave={() => void saveToAgents()} saving={saving} error={saveError} /> : null}
       />
     );
   } else if (stage === "call" && created && answers) {
@@ -362,27 +477,61 @@ export function TryFlow() {
         onFailed={back}
       />
     );
-  } else if (stage === "summary" && ended && created && answers) {
+  } else if (stage === "phone" && created && phoneCall && callRef) {
+    body = (
+      <PhoneLive
+        key={phoneCall.call_id}
+        callRef={callRef}
+        to={phoneCall.to}
+        role={created.agent.role}
+        maxSeconds={phoneCall.max_call_seconds}
+        onEnded={onPhoneEnded}
+      />
+    );
+  } else if (stage === "summary" && ended && created && answers && callRef) {
     body = (
       <CallSummary
         key={created.callId}
         call={ended}
-        callRef={{ agent_id: created.prepared.agent_id, preview_token: created.prepared.preview_token, call_id: created.callId }}
+        callRef={callRef}
         language={answers.language}
         languageName={languageName}
-        onCallAgain={() => void startCall()}
+        // On the phone, "Call again" goes back to the number (or, once the free call is used, to signing up).
+        onCallAgain={() => {
+          if (onPhone) setStage("ready");
+          else void startCall();
+        }}
+        callAgainLabel={onPhone ? "Call my phone again" : "Call again"}
         onAnotherLanguage={() => setStage("q3")}
-        onSignIn={() => setStage("signin")}
+        onSignIn={() => router.push("/signup")}
+        launch={workspace ? <SaveToAgents panel onSave={() => void saveToAgents()} saving={saving} error={saveError} /> : undefined}
       />
     );
-  } else if (stage === "signin") {
-    body = <CodeSignIn agentLabel={agentLabel} />;
+  }
+
+  if (workspace) {
+    return (
+      <PackageBuilderFrame
+        stage={stage}
+        templateName={template?.name ?? null}
+        sectorName={sector?.name ?? null}
+        cards={created ? created.agent.cards : sources && setup ? keptCards(setup, sources) : null}
+        languageName={setup?.language ? languageName : null}
+        delivery={stage === "landing" || !setup ? null : onPhone ? "phone" : "browser"}
+        onRestart={() => setStage("landing")}
+      >
+        {body}
+      </PackageBuilderFrame>
+    );
   }
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-v-bg text-v-fg">
       {header}
       <main className="flex w-full flex-1 flex-col">{body}</main>
+      {showFeatures && created && stage === "ready" ? (
+        <SandboxFeatures agentName={created.agent.name} onClose={() => setShowFeatures(false)} />
+      ) : null}
     </div>
   );
 }

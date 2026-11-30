@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
@@ -8,7 +9,7 @@ import type { EndedCall } from "@/components/try/LiveCall";
 import { summariseTryCall, type CallRef, type TryCallSummary } from "@/lib/api/try-agent";
 import { showValue } from "@/lib/demo-copy";
 
-const LAUNCH_BENEFITS = ["Get a phone number", "Upload a contact list", "Run a campaign", "See how every call went"];
+const LAUNCH_BENEFITS = ["Test calls on your own phone", "Get a phone number", "Upload a contact list", "Run a campaign", "See how every call went"];
 
 function duration(total: number): string {
   const m = Math.floor(total / 60);
@@ -25,6 +26,8 @@ export function CallSummary({
   onCallAgain,
   onAnotherLanguage,
   onSignIn,
+  launch,
+  callAgainLabel = "Call again",
 }: {
   call: EndedCall;
   callRef: CallRef;
@@ -33,6 +36,9 @@ export function CallSummary({
   onCallAgain: () => void;
   onAnotherLanguage: () => void;
   onSignIn: () => void;
+  /** Replaces the "Sign up to launch" panel (the sandbox's Package Builder saves instead). */
+  launch?: React.ReactNode;
+  callAgainLabel?: string;
 }) {
   const [summary, setSummary] = useState<TryCallSummary | null>(null);
   const [summaryError, setSummaryError] = useState(false);
@@ -110,11 +116,15 @@ export function CallSummary({
             ))}
           </ol>
         ) : null}
-        <p className="m-0 mt-4 text-[13px] text-v-muted">Nothing from this call is kept: no audio is stored, and this transcript goes when you leave.</p>
+        <p className="m-0 mt-4 text-[13px] text-v-muted">
+          {call.transcript.length
+            ? "Nothing from this call is kept: no audio is stored, and this transcript goes when you leave."
+            : "Nothing from this call is kept: no audio and no transcript are stored."}
+        </p>
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Button variant="outline" onClick={onCallAgain}>
-            Call again
+            {callAgainLabel}
           </Button>
           <Button variant="pill-link" onClick={onAnotherLanguage}>
             Try another language
@@ -122,9 +132,10 @@ export function CallSummary({
         </div>
       </div>
 
+      {launch ?? (
       <aside className="flex h-fit flex-col gap-5 rounded-[24px] bg-v-fg px-7 py-8 text-white">
         <h2 className="m-0 text-[22px] font-semibold tracking-tight">Ready to call real people?</h2>
-        <p className="m-0 text-[14.5px] font-light leading-relaxed text-white/70">Sign in and this agent moves to your workspace, where you can:</p>
+        <p className="m-0 text-[14.5px] font-light leading-relaxed text-white/70">Sign up free and this agent moves to your sandbox, where you can:</p>
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {LAUNCH_BENEFITS.map((b) => (
             <li key={b} className="flex items-center gap-3 text-[16px]">
@@ -134,12 +145,13 @@ export function CallSummary({
           ))}
         </ul>
         <Button onClick={onSignIn} className="mt-1 w-full !py-3.5 !text-[15px]">
-          Sign in to launch
+          Sign up to launch
         </Button>
-        <button type="button" onClick={onSignIn} className="text-center text-[14px] text-v-blue-soft underline underline-offset-4 hover:text-white">
-          New here? Create an account
-        </button>
+        <Link href="/signin" className="text-center text-[14px] text-v-blue-soft underline underline-offset-4 hover:text-white">
+          Already have an account? Sign in
+        </Link>
       </aside>
+      )}
     </section>
   );
 }

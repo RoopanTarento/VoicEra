@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.services import agent_service, call_log_service
+from app.services import agent_service, call_log_service, sandbox_limits
 from app.services.agent_service import AgentNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,10 @@ def register_web_call(
         raise WebCallError(str(exc), status_code=404) from exc
 
     _require_websocket_agent(agent)
+    try:
+        sandbox_limits.check_call_start(org_id)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise WebCallError(str(exc), status_code=exc.status_code) from exc
 
     variables = dict(custom_variables or {})
     call_id = str(uuid.uuid4())
