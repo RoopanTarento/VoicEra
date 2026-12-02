@@ -14,8 +14,7 @@ import {
 import { Spinner } from "@/components/ui/Spinner";
 import { VoicePipeline } from "@/components/try/VoicePipeline";
 import { SiteFooter } from "@/components/try/SiteFooter";
-import { TrialUsage } from "@/components/try/TrialUsage";
-import type { DemoTemplate, TryAllowance } from "@/lib/api/try-agent";
+import type { DemoTemplate } from "@/lib/api/try-agent";
 
 /** An icon per template job, so the cards scan at a glance (one accent colour). */
 const JOB_ICON: Record<string, typeof Compass> = {
@@ -40,7 +39,6 @@ export function Landing({
   routing,
   notice,
   workspace = false,
-  allowance = null,
 }: {
   templates: DemoTemplate[];
   description: string;
@@ -50,7 +48,6 @@ export function Landing({
   routing: boolean;
   notice: string;
   workspace?: boolean;
-  allowance?: TryAllowance | null;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -186,11 +183,6 @@ export function Landing({
             {composer}
           </div>
           {noticeBox}
-          {allowance ? (
-            <div className="v-rise-in" style={{ animationDelay: "0.12s" }}>
-              <TrialUsage allowance={allowance} />
-            </div>
-          ) : null}
         </div>
       </section>
 

@@ -11,7 +11,7 @@ export function SignUpMenu() {
     <div className="group relative">
       <Link
         href="/signup"
-        className="inline-flex items-center rounded-v-md bg-v-fg px-4 py-2 text-[14px] font-semibold text-white transition-colors hover:bg-v-accent focus-visible:bg-v-accent"
+        className="inline-flex items-center whitespace-nowrap rounded-v-md bg-v-fg px-4 py-2 text-[14px] font-semibold text-white transition-colors hover:bg-v-accent focus-visible:bg-v-accent"
       >
         Sign up
       </Link>

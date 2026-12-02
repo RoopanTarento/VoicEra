@@ -26,6 +26,7 @@ import {
   type Setup,
 } from "@/components/try/SetupQuestions";
 import { SignUpMenu } from "@/components/try/SignUpMenu";
+import { TrialChip } from "@/components/try/TrialChip";
 import { BrowserTriesUsed, PhoneNotAnswered } from "@/components/try/TryLimits";
 import { TrialEnded, type TrialEndedKind } from "@/components/try/TrialEnded";
 import { TryHeader, type TryStep } from "@/components/try/TryHeader";
@@ -509,7 +510,10 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       Open workspace
     </Link>
   ) : (
-    <SignUpMenu />
+    <div className="flex items-center gap-2.5">
+      {counted && allowance ? <TrialChip allowance={allowance} /> : null}
+      <SignUpMenu />
+    </div>
   );
   const header = live ? (
     <TryHeader right={<span className="text-v-muted-2">{agentLabel}</span>} />
@@ -557,7 +561,6 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         routing={routing}
         notice={routeNotice}
         workspace={workspace}
-        allowance={counted ? allowance : null}
       />
     );
   } else if (stage === "q1") {

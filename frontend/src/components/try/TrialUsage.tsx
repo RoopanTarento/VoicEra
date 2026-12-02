@@ -65,15 +65,20 @@ function Row({
   );
 }
 
-/** Signed out: the visitor's free trial, as a small two-row statement. */
-export function TrialUsage({ allowance }: { allowance: TryAllowance }) {
+/** Signed out: the visitor's free trial, as a small two-row statement.
+ * ``stacked`` drops the frame and puts the rows one above the other (inside
+ * the top bar's TrialChip dropdown). */
+export function TrialUsage({ allowance, stacked = false }: { allowance: TryAllowance; stacked?: boolean }) {
   const { browser, phone } = allowance;
   return (
-    <section aria-label="Your free trial" className="w-full overflow-hidden rounded-[14px] border border-v-line bg-white text-left">
+    <section
+      aria-label="Your free trial"
+      className={`w-full overflow-hidden bg-white text-left ${stacked ? "" : "rounded-[14px] border border-v-line"}`}
+    >
       <div className="border-b border-v-line px-5 py-2.5">
         <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[.14em] text-v-muted">Your free trial</span>
       </div>
-      <div className="grid grid-cols-1 divide-y divide-v-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+      <div className={`grid grid-cols-1 divide-y divide-v-line ${stacked ? "" : "sm:grid-cols-2 sm:divide-x sm:divide-y-0"}`}>
         <Row
           label="Browser test calls"
           value={browser.left > 0 ? `${browser.left} of ${browser.limit} left` : "None left"}
