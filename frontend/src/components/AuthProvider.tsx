@@ -6,6 +6,7 @@ import { SessionTimeoutGuard } from "@/components/auth/SessionTimeoutGuard";
 import { getMe } from "@/lib/api-client";
 import { clearSession, getSession, isDemoToken, saveSession, type AuthSession } from "@/lib/auth-storage";
 import { getLastActivityAt, markSessionExpiredForLogin, shouldExpire } from "@/lib/session-timeout";
+import { BrandPreloader } from "@/components/ui/BrandPreloader";
 
 interface AuthContextValue {
   session: AuthSession | null;
@@ -76,11 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   if (loading) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center text-sm text-v-muted">
-        Loading workspace…
-      </div>
-    );
+    return <BrandPreloader />;
   }
 
   if (!session) return null;

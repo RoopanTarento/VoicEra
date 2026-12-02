@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, CheckCircle2, X } from "lucide-react";
+import { Check, CheckCircle2, X } from "lucide-react";
 import { SANDBOX_FEATURES } from "@/lib/sandbox-features";
 
 const SHOWN_KEY = "voicera.sandboxFeaturesShown";
@@ -18,36 +18,18 @@ export function firstAgentBuilt(): boolean {
   }
 }
 
-type Variant = "first" | "phone";
-
-const COPY: Record<Variant, { eyebrow: string; title: string; line: string }> = {
-  first: {
-    eyebrow: "Agent created",
-    title: "Your agent is ready to test",
-    line: "When it sounds right, sign up free. Everything you build moves into your workspace, which includes:",
-  },
-  phone: {
-    eyebrow: "Phone test complete",
-    title: "Continue testing in your free workspace",
-    line: "You've used the free phone test. Sign up to keep calling your phone; your agents come with you. Your workspace includes:",
-  },
-};
-
-/** The sandbox's features, over the builder. ``first``: once, after a visitor's
- * first agent (the primary button closes it, so the flow carries on).
- * ``phone``: after the free phone call, when they try again (sign-up first). */
+/** The sandbox's features, over the builder: once, after a visitor's first
+ * agent (the primary button closes it, so the flow carries on). When their free
+ * tries are used up, "Try again" opens TrialEnded instead. */
 export function SandboxFeatures({
-  variant = "first",
   agentNames = [],
   onClose,
 }: {
-  variant?: Variant;
   /** The agents that move into the account on sign-up. */
   agentNames?: string[];
   onClose: () => void;
 }) {
-  const primary = useRef<HTMLElement>(null);
-  const copy = COPY[variant];
+  const primary = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     primary.current?.focus();
@@ -59,29 +41,19 @@ export function SandboxFeatures({
   const signUp = (
     <Link
       href="/signup"
-      ref={variant === "phone" ? (primary as React.RefObject<HTMLAnchorElement>) : undefined}
-      className={
-        variant === "phone"
-          ? "inline-flex items-center justify-center gap-2 rounded-[10px] bg-v-accent px-5 py-3 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
-          : "inline-flex items-center justify-center gap-2 rounded-[10px] border border-v-line-strong bg-white px-5 py-3 text-[14.5px] font-semibold text-v-fg transition-colors hover:bg-v-bg"
-      }
+      className="inline-flex items-center justify-center gap-2 rounded-[10px] border border-v-line-strong bg-white px-5 py-3 text-[14.5px] font-semibold text-v-fg transition-colors hover:bg-v-bg"
     >
       Sign up free
-      {variant === "phone" ? <ArrowRight className="size-4" strokeWidth={2.2} /> : null}
     </Link>
   );
   const close = (
     <button
       type="button"
-      ref={variant === "first" ? (primary as React.RefObject<HTMLButtonElement>) : undefined}
+      ref={primary}
       onClick={onClose}
-      className={
-        variant === "first"
-          ? "inline-flex items-center justify-center rounded-[10px] bg-v-accent px-5 py-3 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
-          : "inline-flex items-center justify-center rounded-[10px] border border-v-line-strong bg-white px-5 py-3 text-[14.5px] font-semibold text-v-fg transition-colors hover:bg-v-bg"
-      }
+      className="inline-flex items-center justify-center rounded-[10px] bg-v-accent px-5 py-3 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
     >
-      {variant === "first" ? "Test my agent" : "Not now"}
+      Test my agent
     </button>
   );
 
@@ -105,12 +77,12 @@ export function SandboxFeatures({
         <div className="flex flex-col gap-2 px-7 pb-5 pt-7">
           <span className="inline-flex w-fit items-center gap-1.5 rounded-[6px] bg-[#ecfdf3] px-2 py-1 text-[12px] font-semibold text-[#047857]">
             <CheckCircle2 className="size-3.5" strokeWidth={2.2} />
-            {copy.eyebrow}
+            Agent created
           </span>
           <h2 id="sandbox-features-title" className="m-0 pr-8 text-[22px] font-semibold leading-tight tracking-[-.4px]">
-            {copy.title}
+            Your agent is ready to test
           </h2>
-          <p className="m-0 text-[14.5px] leading-relaxed text-v-muted-2">{copy.line}</p>
+          <p className="m-0 text-[14.5px] leading-relaxed text-v-muted-2">When it sounds right, sign up free. Everything you build moves into your workspace, which includes:</p>
         </div>
 
         <ul className="m-0 grid list-none grid-cols-1 gap-px border-y border-v-line bg-v-line p-0 sm:grid-cols-2">
@@ -148,17 +120,8 @@ export function SandboxFeatures({
             </Link>
           </span>
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center">
-            {variant === "first" ? (
-              <>
-                {signUp}
-                {close}
-              </>
-            ) : (
-              <>
-                {close}
-                {signUp}
-              </>
-            )}
+            {signUp}
+            {close}
           </div>
         </div>
       </div>

@@ -27,8 +27,9 @@ import {
 } from "@/components/try/SetupQuestions";
 import { SignUpMenu } from "@/components/try/SignUpMenu";
 import { BrowserTriesUsed, PhoneNotAnswered } from "@/components/try/TryLimits";
+import { TrialEnded, type TrialEndedKind } from "@/components/try/TrialEnded";
 import { TryHeader, type TryStep } from "@/components/try/TryHeader";
-import { VoicePreloader } from "@/components/try/VoiceWave";
+import { BrandPreloader } from "@/components/ui/BrandPreloader";
 import { ApiError } from "@/lib/api/http";
 import {
   canCall,
@@ -135,7 +136,9 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   const [lastPhone, setLastPhone] = useState("");
   const [phoneBlocked, setPhoneBlocked] = useState(false);
   const [freeUsedNow, setFreeUsedNow] = useState(false);
-  const [features, setFeatures] = useState<"first" | "phone" | null>(null);
+  const [features, setFeatures] = useState(false);
+  // "Try again" with the free tries used up: the sign-up overlay.
+  const [trialEnded, setTrialEnded] = useState<TrialEndedKind | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [allowance, setAllowance] = useState<TryAllowance | null>(null);
@@ -248,6 +251,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     setStartError("");
     setTriedOnce(false);
     setStale(false);
+    setTrialEnded(null);
     refreshAllowance();
   }
 
@@ -311,7 +315,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     // Signed out only: the pop-up is a sign-up offer.
     if (counted) {
       setBuilt(rememberBuilt(result.agent.name));
-      if (firstAgentBuilt()) setFeatures("first");
+      if (firstAgentBuilt()) setFeatures(true);
     }
     setStage("ready");
   }
@@ -321,6 +325,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       setLimitResetsAt(typeof err.data?.resets_at === "string" ? err.data.resets_at : null);
       refreshAllowance();
       setStage("limit");
+      setTrialEnded("browser");
     } else {
       // The free phone call is already used: the agent can still be tested in the browser.
       markFreePhoneCallUsed();
@@ -468,7 +473,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   } else if (endedOnPhone) {
     summaryActions = (
       <div className="flex flex-wrap items-center gap-3">
-        <TryAgainButton label="Try again" onClick={() => setFeatures("phone")} />
+        <TryAgainButton label="Try again" onClick={() => setTrialEnded("phone")} />
         {browserLeft !== 0 ? (
           <button type="button" onClick={startOver} className={QUIET_BUTTON}>
             <Monitor className="size-4" strokeWidth={2} />
@@ -480,7 +485,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   } else if (browserLeft === 0) {
     summaryActions = (
       <div className="flex flex-wrap items-center gap-4">
-        <TryAgainButton label="Sign up to keep building" onClick={() => setStage("limit")} />
+        <TryAgainButton label="Try again" badge="0 left" onClick={() => setTrialEnded("browser")} />
         <span className="text-[13.5px] text-v-muted-2">All {allowance?.browser.limit ?? 4} free browser tries are used for today.</span>
       </div>
     );
@@ -533,7 +538,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         </button>
       </div>
     ) : (
-      <VoicePreloader />
+      <BrandPreloader fullScreen={!workspace} />
     );
   } else if (stage === "limit") {
     body = (
@@ -610,7 +615,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
           if (!phoneAvailable) setDelivery("browser");
           if (counted && !phone && allowance && allowance.browser.left <= 0) {
             setLimitResetsAt(allowance.browser.resets_at);
-            setStage("limit");
+            setTrialEnded("browser");
             return;
           }
           setEnded(null);
@@ -758,11 +763,20 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     <div className="flex min-h-screen w-full flex-col bg-v-bg text-v-fg">
       {header}
       <main className="flex w-full flex-1 flex-col">{withTrail}</main>
-      {features && (features === "phone" || (created && stage === "ready")) ? (
-        <SandboxFeatures
-          variant={features}
-          agentNames={features === "phone" ? built : created ? [created.agent.name] : []}
-          onClose={() => setFeatures(null)}
+      {features && created && stage === "ready" ? (
+        <SandboxFeatures agentNames={[created.agent.name]} onClose={() => setFeatures(false)} />
+      ) : null}
+      {trialEnded ? (
+        <TrialEnded
+          kind={trialEnded}
+          allowance={allowance}
+          resetsAt={limitResetsAt ?? allowance?.browser.resets_at ?? null}
+          agentNames={built}
+          onBrowserTest={() => {
+            setTrialEnded(null);
+            startOver();
+          }}
+          onClose={() => setTrialEnded(null)}
         />
       ) : null}
     </div>

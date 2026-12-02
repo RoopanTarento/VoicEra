@@ -353,7 +353,44 @@ textarea:focus {
     transform: translateY(-2px);
   }
 }
+/* Overlays: the backdrop fades in, the panel rises and settles. */
+.v-fade-in {
+  animation: v-fade-in 0.22s ease-out both;
+}
+@keyframes v-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.v-modal-in {
+  animation: v-modal-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes v-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The preloader's progress line: a short bar that sweeps across. */
+.v-boot-line {
+  animation: v-boot-line 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes v-boot-line {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .v-fade-in,
+  .v-modal-in,
+  .v-boot-line,
   .v-rise-in,
   .v-bar-fill,
   .v-orch-spin,

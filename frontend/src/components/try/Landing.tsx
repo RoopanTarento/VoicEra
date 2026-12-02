@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Link from "next/link";
 import {
   ArrowRight,
   ArrowUp,
@@ -19,7 +18,6 @@ import { Spinner } from "@/components/ui/Spinner";
 import { FixedStack } from "@/components/try/FixedStack";
 import { SiteFooter } from "@/components/try/SiteFooter";
 import { TrialUsage } from "@/components/try/TrialUsage";
-import { SANDBOX_FEATURES } from "@/lib/sandbox-features";
 import type { DemoTemplate, TryAllowance } from "@/lib/api/try-agent";
 
 /** An icon per template job, so the cards scan at a glance (one accent colour). */
@@ -227,7 +225,7 @@ export function Landing({
         </ol>
       </section>
 
-      <section className="mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
+      <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-16 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
             <span className="text-[13px] font-semibold text-v-accent">Or start from a template</span>
@@ -236,43 +234,6 @@ export function Landing({
           <p className="m-0 max-w-[40ch] text-[14px] text-v-muted-2">Pick one, answer four short questions, and take the test call.</p>
         </div>
         {templateGrid}
-      </section>
-
-      <section aria-label="The free sandbox" className="mx-auto w-full max-w-6xl px-4 pb-20 pt-16 sm:px-6">
-        <div className="grid grid-cols-1 overflow-hidden rounded-[18px] border border-v-line bg-white lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.6fr)]">
-          <div className="flex flex-col justify-between gap-6 border-b border-v-line p-7 sm:p-8 lg:border-b-0 lg:border-r">
-            <div className="flex flex-col gap-2.5">
-              <span className="text-[13px] font-semibold text-v-accent">The free sandbox</span>
-              <h2 className="m-0 text-[24px] font-semibold leading-tight tracking-[-.4px]">Everything you need to build and test, free</h2>
-              <p className="m-0 text-[14.5px] leading-relaxed text-v-muted-2">
-                Sign up and every agent you build here moves into your own workspace, ready to test, give a number and run as a campaign.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <Link
-                href="/signup"
-                className="inline-flex items-center gap-2 rounded-[10px] bg-v-accent px-5 py-3 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
-              >
-                Sign up free
-                <ArrowRight className="size-4" strokeWidth={2.2} />
-              </Link>
-              <Link href="/signin" className="text-[14px] font-semibold text-v-accent hover:text-v-accent-deep">
-                Sign in to sandbox
-              </Link>
-            </div>
-          </div>
-          <ul className="m-0 grid list-none grid-cols-1 gap-px bg-v-line p-0 sm:grid-cols-2 lg:grid-cols-3">
-            {SANDBOX_FEATURES.map((f) => (
-              <li key={f.stat} className="flex flex-col gap-2 bg-white px-6 py-5">
-                <span className="flex size-9 items-center justify-center rounded-[10px] bg-v-pale text-v-accent">
-                  <f.icon className="size-[17px]" strokeWidth={2} aria-hidden="true" />
-                </span>
-                <span className="text-[19px] font-semibold tracking-tight tabular-nums">{f.stat}</span>
-                <span className="text-[13px] leading-snug text-v-muted-2">{f.note}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
       </section>
 
       <SiteFooter />
