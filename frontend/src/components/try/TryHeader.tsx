@@ -28,7 +28,7 @@ export function TryHeader({
         <button type="button" onClick={onLogo} className="flex items-center gap-2.5" aria-label="VoicEra home">
           <LogoMark size={30} />
           <span className="text-[16px] font-semibold tracking-tight">VoicEra</span>
-          <span className="hidden rounded-full bg-v-pale px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[.14em] text-v-accent sm:inline">
+          <span className="hidden rounded-[6px] border border-v-line px-1.5 py-0.5 text-[11.5px] font-semibold text-v-muted-2 sm:inline">
             Sandbox
           </span>
         </button>

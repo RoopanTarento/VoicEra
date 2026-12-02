@@ -93,12 +93,12 @@ export default function CallbackRequestsPage() {
     <main className="mx-auto flex w-full max-w-[1120px] flex-col gap-7 pb-16 animate-v-rise">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[.16em] text-v-accent">Platform · lead generation</span>
-          <h1 className="m-0 text-[34px] font-extrabold leading-[1.05] tracking-[-1px]">Callback requests</h1>
+          <span className="text-[13px] font-semibold text-v-accent">Platform · lead generation</span>
+          <h1 className="m-0 text-[30px] font-semibold leading-tight tracking-[-.6px]">Callback requests</h1>
           <p className="m-0 text-[14.5px] font-light text-v-muted-2">Sandbox organisations asking for a provider outside the fixed stack.</p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-full border border-v-line bg-white px-4 py-2.5 text-[13.5px] font-semibold text-v-muted-2 hover:text-v-fg">
+          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-[10px] border border-v-line-strong bg-white px-4 py-2.5 text-[13.5px] font-semibold text-v-muted-2 hover:text-v-fg">
             <RefreshCw className={`size-3.5 ${loading ? "animate-v-spin-fast" : ""}`} strokeWidth={2} />
             Refresh
           </button>
@@ -106,7 +106,7 @@ export default function CallbackRequestsPage() {
             type="button"
             onClick={() => void download()}
             disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-full bg-v-fg px-5 py-2.5 text-[13.5px] font-bold text-white transition-colors hover:bg-v-accent disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-[10px] bg-v-accent px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep disabled:opacity-60"
           >
             {exporting ? <Spinner /> : <Download className="size-4" strokeWidth={2} />}
             Export for Excel (CSV)
@@ -119,24 +119,24 @@ export default function CallbackRequestsPage() {
       {summary ? (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-            <div className="col-span-2 flex flex-col gap-1 rounded-[22px] bg-[linear-gradient(140deg,#14121a_0%,#172a7a_55%,#1f4ee8_100%)] p-5 text-white">
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[.14em] text-[#93b4ff]">All requests</span>
-              <span className="text-[40px] font-extrabold leading-none tracking-[-1.2px]">{summary.total}</span>
-              <span className="text-[13px] text-white/70">{summary.last_7_days} in the last 7 days</span>
+            <div className="col-span-2 flex flex-col gap-1 rounded-[14px] border border-v-line bg-white p-5">
+              <span className="text-[12.5px] font-semibold text-v-muted-2">All requests</span>
+              <span className="text-[34px] font-semibold leading-none tracking-[-.8px] tabular-nums">{summary.total}</span>
+              <span className="text-[13px] text-v-muted">{summary.last_7_days} in the last 7 days</span>
             </div>
             {["asr", "tts", "llm", "telephony"].map((k) => (
-              <div key={k} className="flex flex-col gap-1 rounded-[22px] border border-v-line bg-white p-5">
+              <div key={k} className="flex flex-col gap-1 rounded-[14px] border border-v-line bg-white p-5">
                 <span className="flex items-center gap-2 text-[12.5px] font-semibold text-v-muted-2">
                   <span className="size-2 rounded-full" style={{ background: KIND_COLOR[k] }} />
                   {KIND_LABEL[k]}
                 </span>
-                <span className="text-[30px] font-extrabold leading-none tracking-[-.8px]">{summary.by_kind[k] ?? 0}</span>
+                <span className="text-[28px] font-semibold leading-none tracking-[-.6px] tabular-nums">{summary.by_kind[k] ?? 0}</span>
               </div>
             ))}
           </section>
 
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <div className="flex flex-col gap-4 rounded-[24px] border border-v-line bg-white p-6">
+            <div className="flex flex-col gap-4 rounded-[14px] border border-v-line bg-white p-6">
               <span className="text-[15px] font-bold">Requests per day · last 30 days</span>
               <div className="flex h-[150px] items-end gap-1" role="img" aria-label="Requests per day over the last 30 days">
                 {summary.by_day.map((d) => (
@@ -156,7 +156,7 @@ export default function CallbackRequestsPage() {
                 <span>{summary.by_day.at(-1)?.date ?? ""}</span>
               </div>
             </div>
-            <div className="flex flex-col gap-3 rounded-[24px] border border-v-line bg-white p-6">
+            <div className="flex flex-col gap-3 rounded-[14px] border border-v-line bg-white p-6">
               <span className="text-[15px] font-bold">Most requested providers</span>
               {summary.by_provider.length ? (
                 summary.by_provider.slice(0, 8).map((p) => (
@@ -202,7 +202,7 @@ export default function CallbackRequestsPage() {
             ))}
           </select>
         </div>
-        <div className="overflow-x-auto rounded-[20px] border border-v-line bg-white">
+        <div className="overflow-x-auto rounded-[14px] border border-v-line bg-white">
           <table className="w-full min-w-[820px] border-collapse text-left text-[13.5px]">
             <thead>
               <tr className="border-b border-v-line text-[11.5px] uppercase tracking-[.08em] text-v-muted">

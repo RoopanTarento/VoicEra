@@ -58,45 +58,44 @@ export function CallbackModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(12,14,32,.5)] backdrop-blur-[5px] sm:items-center sm:p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(20,22,26,.45)] sm:items-center sm:p-6" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="callback-title"
         onClick={(e) => e.stopPropagation()}
-        className="v-rise-in relative w-full max-w-[520px] overflow-hidden rounded-t-[28px] bg-white shadow-[0_40px_100px_-30px_rgba(0,0,0,.6)] sm:rounded-[28px]"
+        className="v-rise-in relative w-full max-w-[520px] overflow-hidden rounded-t-[18px] bg-white shadow-[0_24px_64px_-24px_rgba(20,22,26,.45)] sm:rounded-[18px]"
       >
-        <div className="relative overflow-hidden bg-[linear-gradient(140deg,#14121a_0%,#172a7a_55%,#1f4ee8_100%)] px-7 pb-6 pt-7 text-white">
-          <span aria-hidden="true" className="v-dotgrid-light pointer-events-none absolute inset-0" />
+        <div className="relative border-b border-v-line px-7 pb-5 pt-6">
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-4 top-4 flex size-9 items-center justify-center rounded-full border border-white/20 bg-white/10 hover:bg-white/15"
+            className="absolute right-4 top-4 flex size-9 items-center justify-center rounded-[8px] text-v-muted-2 hover:bg-v-bg hover:text-v-fg"
           >
             <X className="size-4" strokeWidth={2.2} />
           </button>
-          <span className="relative flex size-12 items-center justify-center rounded-2xl bg-white text-v-accent">
+          <span className="flex size-10 items-center justify-center rounded-[10px] bg-v-pale text-v-accent">
             <PhoneCall className="size-5" strokeWidth={2} />
           </span>
-          <h2 id="callback-title" className="relative m-0 mt-4 text-[22px] font-extrabold tracking-[-.5px]">
-            {sent ? "Request sent" : `Want ${providerName}?`}
+          <h2 id="callback-title" className="m-0 mt-3 text-[20px] font-semibold tracking-[-.3px]">
+            {sent ? "Request sent" : `Request a callback about ${providerName}`}
           </h2>
-          <p className="relative m-0 mt-1.5 text-[14px] font-light leading-relaxed text-white/80">
+          <p className="m-0 mt-1 text-[14px] leading-relaxed text-v-muted-2">
             {sent
               ? "The VoicEra team will get in touch about setting it up for your organisation."
-              : "The sandbox runs on a fixed stack. Ask for a callback and the VoicEra team will talk to you about using this provider."}
+              : "The sandbox runs on a fixed stack. The VoicEra team will contact you about using this provider."}
           </p>
         </div>
         {sent ? (
           <div className="flex flex-col items-center gap-4 px-7 py-8 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-[#e9fbf3] text-[#047857] animate-v-pop">
+            <span className="flex size-12 items-center justify-center rounded-full bg-[#ecfdf3] text-[#047857]">
               <Check className="size-7" strokeWidth={2.6} />
             </span>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full bg-v-fg px-6 py-3 text-[14.5px] font-bold text-white transition-colors hover:bg-v-accent"
+              className="rounded-[10px] bg-v-accent px-5 py-2.5 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
             >
               Done
             </button>
@@ -118,7 +117,7 @@ export function CallbackModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="A Marathi voice for our farmer helpline"
-                className="resize-none rounded-[14px] border border-v-line bg-v-bg px-3.5 py-2.5 text-[14.5px] focus:border-v-accent focus:bg-white"
+                className="resize-none rounded-[10px] border border-v-line-strong bg-white px-3.5 py-2.5 text-[14.5px] focus:border-v-accent"
               />
             </label>
             <label className="flex flex-col gap-1.5">
@@ -130,20 +129,20 @@ export function CallbackModal({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s-]/g, ""))}
                 placeholder="+91 98765 43210"
-                className="rounded-[14px] border border-v-line bg-v-bg px-3.5 py-2.5 text-[14.5px] focus:border-v-accent focus:bg-white"
+                className="rounded-[10px] border border-v-line-strong bg-white px-3.5 py-2.5 text-[14.5px] focus:border-v-accent"
               />
               {!phoneOk ? <span className="text-[12.5px] text-v-danger">Enter a number with 10 to 15 digits, or leave it empty.</span> : null}
               <span className="text-[12px] text-v-muted">Without one, we reply to the email you signed in with.</span>
             </label>
             {error ? <p className="m-0 rounded-v-md border border-v-danger-line bg-v-danger-pale px-3.5 py-2.5 text-[13px] text-v-danger">{error}</p> : null}
             <div className="flex justify-end gap-3 pt-1">
-              <button type="button" onClick={onClose} className="rounded-full border border-v-line px-5 py-3 text-[14.5px] font-semibold text-v-muted-2 hover:text-v-fg">
+              <button type="button" onClick={onClose} className="rounded-[10px] border border-v-line-strong px-5 py-2.5 text-[14.5px] font-semibold text-v-fg hover:bg-v-bg">
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={sending || !phoneOk}
-                className="v-shine inline-flex items-center gap-2 rounded-full bg-v-accent px-6 py-3 text-[14.5px] font-bold text-white shadow-[0_12px_28px_-12px_rgba(31,78,232,.8)] hover:bg-v-accent-deep disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-[10px] bg-v-accent px-5 py-2.5 text-[14.5px] font-semibold text-white hover:bg-v-accent-deep disabled:opacity-50"
               >
                 {sending ? <Spinner /> : <PhoneCall className="size-4" strokeWidth={2} />}
                 Request a callback

@@ -292,8 +292,9 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     setStale(false);
     setPhoneBlocked(false);
     if (result.prepared.allowance) setAllowance(result.prepared.allowance);
-    if (!workspace) {
-      if (counted) setBuilt(rememberBuilt(result.agent.name));
+    // Signed out only: the pop-up is a sign-up offer.
+    if (counted) {
+      setBuilt(rememberBuilt(result.agent.name));
       if (firstAgentBuilt()) setFeatures("first");
     }
     setStage("ready");
@@ -751,18 +752,18 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
 }
 
 const QUIET_BUTTON =
-  "inline-flex items-center gap-2 rounded-full border border-v-line bg-white px-5 py-3 text-[14.5px] font-semibold text-v-fg transition-colors hover:border-v-fg";
+  "inline-flex items-center gap-2 rounded-[10px] border border-v-line-strong bg-white px-5 py-3 text-[14.5px] font-semibold text-v-fg transition-colors hover:bg-v-bg";
 
 function TryAgainButton({ label, badge, onClick }: { label: string; badge?: string; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="v-shine inline-flex items-center gap-2.5 rounded-full bg-v-accent px-6 py-3.5 text-[15px] font-bold text-white shadow-[0_14px_30px_-12px_rgba(31,78,232,.8)] transition-colors hover:bg-v-accent-deep"
+      className="inline-flex items-center gap-2.5 rounded-[10px] bg-v-accent px-5 py-3 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
     >
       {label.startsWith("Sign up") ? null : <RotateCcw className="size-4" strokeWidth={2.2} />}
       {label}
-      {badge ? <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[12.5px] font-semibold">{badge}</span> : null}
+      {badge ? <span className="rounded-[6px] bg-white/20 px-2 py-0.5 text-[12.5px] font-medium">{badge}</span> : null}
       {label.startsWith("Sign up") ? <ArrowRight className="size-4" strokeWidth={2.2} /> : null}
     </button>
   );

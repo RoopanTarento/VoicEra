@@ -41,14 +41,12 @@ export function AuthHero() {
 
   return (
     <div
-      className="relative flex min-h-[340px] flex-col justify-between gap-10 overflow-hidden bg-[linear-gradient(152deg,#14121a_0%,#1e40af_58%,#3b82f6_100%)] bg-[length:220%_220%] px-6 py-8 text-white animate-v-grad sm:px-10 sm:py-10"
+      className="relative flex min-h-[340px] flex-col justify-between gap-10 overflow-hidden bg-[#14161a] px-6 py-8 text-white sm:px-10 sm:py-10"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <span className="pointer-events-none absolute -right-[280px] -top-[220px] h-[720px] w-[720px] animate-v-drift rounded-full bg-[radial-gradient(circle,rgba(59,130,246,.42)_0%,rgba(59,130,246,0)_68%)]" />
-      <span className="pointer-events-none absolute -bottom-[240px] -left-[200px] h-[560px] w-[560px] animate-v-drift-rev rounded-full bg-[radial-gradient(circle,rgba(20,18,26,.62)_0%,rgba(20,18,26,0)_70%)]" />
 
       <Link href="/" className="relative inline-flex w-fit items-center gap-3 text-white" aria-label="VoicEra home">
         <LogoMark size={42} white />
@@ -58,7 +56,7 @@ export function AuthHero() {
       <section className="relative flex min-w-0 max-w-[30ch] flex-col gap-6" aria-roledescription="carousel" aria-label="What the sandbox includes">
         <div key={index} className={`flex flex-col gap-3 ${reduceMotion ? "" : "animate-v-turn-in"}`} aria-live={paused ? "polite" : "off"}>
           <span className="flex items-center gap-2.5">
-            <span className="h-[7px] w-[7px] animate-v-live rounded-full bg-white" />
+            <span className="h-[7px] w-[7px] rounded-full bg-v-accent-mid" />
             <span className="font-mono text-[10.5px] uppercase tracking-[.16em] text-white/65">{slide.eyebrow}</span>
           </span>
           <h1 className="m-0 text-[clamp(30px,3.4vw,50px)] font-semibold leading-[1.05] tracking-tight text-balance">{slide.title}</h1>

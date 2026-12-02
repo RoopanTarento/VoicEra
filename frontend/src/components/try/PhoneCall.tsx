@@ -52,24 +52,24 @@ export function PhoneStart({
 
   if (blocked) {
     return (
-      <div className="mt-8 flex w-full flex-col gap-4 rounded-[20px] bg-v-fg px-6 py-6 text-white sm:px-8">
-        <span className="flex size-11 items-center justify-center rounded-full bg-white/10">
+      <div className="mt-8 flex w-full flex-col gap-4 rounded-[14px] border border-v-line bg-white px-6 py-6 sm:px-7">
+        <span className="flex size-10 items-center justify-center rounded-[10px] bg-v-pale text-v-accent">
           <Smartphone className="size-5" strokeWidth={1.8} />
         </span>
         <div className="flex flex-col gap-1.5">
-          <h2 className="m-0 text-[21px] font-semibold tracking-tight">You&apos;ve used your free phone call</h2>
-          <p className="m-0 text-[14.5px] font-light leading-relaxed text-white/72">
+          <h2 className="m-0 text-[20px] font-semibold tracking-tight">You&apos;ve used your free phone test</h2>
+          <p className="m-0 text-[14.5px] leading-relaxed text-v-muted-2">
             Sign up free to keep calling your own phone. Your agent comes with you, with 240 call minutes and 60 phone minutes a day.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/signup"
-            className="inline-flex items-center justify-center rounded-v-md bg-white px-5 py-3 text-[15px] font-semibold text-v-fg transition-colors hover:bg-v-pale"
+            className="inline-flex items-center justify-center rounded-[10px] bg-v-accent px-5 py-3 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
           >
             Sign up free
           </Link>
-          <button type="button" onClick={onBrowser} className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-v-blue-soft hover:text-white">
+          <button type="button" onClick={onBrowser} className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-v-accent hover:text-v-accent-deep">
             <Monitor className="size-4" strokeWidth={1.9} />
             Test it in the browser instead
           </button>
@@ -104,7 +104,7 @@ export function PhoneStart({
         <button
           type="submit"
           disabled={!valid || starting}
-          className="inline-flex items-center justify-center gap-2.5 rounded-full bg-v-accent px-7 py-3.5 text-[16px] font-semibold text-white shadow-[var(--v-shadow-primary)] transition-colors hover:bg-v-accent-deep disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2.5 rounded-[10px] bg-v-accent px-6 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-v-accent-deep disabled:cursor-not-allowed disabled:opacity-50"
         >
           {starting ? <Spinner /> : <PhoneIcon className="size-[18px]" strokeWidth={2} />}
           {starting ? "Calling…" : "Call my phone"}

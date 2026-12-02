@@ -19,6 +19,7 @@ import {
   type TryCatalogue,
 } from "@/lib/api/try-agent";
 import { COPY, jobOf } from "@/lib/demo-copy";
+import { UsageMeter } from "@/components/try/TrialUsage";
 
 const FIRST_LANGUAGES = 6;
 const MAX_SURVEY_QUESTIONS = 8;
@@ -766,22 +767,22 @@ export function DeliveryQuestion({
   const browserMeter: Meter | null =
     allowance && !workspace
       ? {
-          pips: Array.from({ length: allowance.browser.limit }, (_, i) => i >= allowance.browser.used),
+          used: allowance.browser.used,
+          limit: allowance.browser.limit,
           label:
             allowance.browser.left > 0
-              ? `${allowance.browser.left} of ${allowance.browser.limit} tries left today`
-              : "All tries used today · sign up to keep going",
-          tone: allowance.browser.left > 0 ? "text-v-accent" : "text-[#b45309]",
-          fill: "bg-v-accent",
+              ? `${allowance.browser.left} of ${allowance.browser.limit} browser tests left today`
+              : "Today's browser tests are used · sign up to continue",
+          warn: allowance.browser.left <= 0,
         }
       : null;
   const phoneMeter: Meter | null =
     allowance && !workspace && phoneAvailable
       ? {
-          pips: [allowance.phone.left > 0],
-          label: allowance.phone.left > 0 ? "1 free call · once, ever" : "Free call used",
-          tone: allowance.phone.left > 0 ? "text-[#047857]" : "text-v-muted",
-          fill: "bg-[#10b981]",
+          used: allowance.phone.used,
+          limit: allowance.phone.limit,
+          label: allowance.phone.left > 0 ? "1 free phone test · one per person" : "Free phone test used",
+          warn: allowance.phone.left <= 0,
         }
       : null;
   const options: { id: Delivery; title: string; tag: string; note: string; icon: React.ReactNode; disabled: boolean; meter: Meter | null }[] = [
@@ -839,13 +840,9 @@ export function DeliveryQuestion({
               </span>
               <span className="text-[13.5px] leading-snug text-v-muted-2">{o.note}</span>
               {o.meter ? (
-                <span className="mt-auto flex w-full flex-col gap-1.5 pt-3">
-                  <span className="flex w-full gap-1" aria-hidden="true">
-                    {o.meter.pips.map((left, i) => (
-                      <span key={i} className={`h-1.5 flex-1 rounded-full ${left ? o.meter!.fill : "bg-v-track"}`} />
-                    ))}
-                  </span>
-                  <span className={`text-[12.5px] font-semibold ${o.meter.tone}`}>{o.meter.label}</span>
+                <span className="mt-auto flex w-full flex-col gap-1.5 border-t border-v-line pt-3">
+                  <UsageMeter used={o.meter.used} limit={o.meter.limit} remaining />
+                  <span className={`text-[12.5px] font-medium ${o.meter.warn ? "text-[#9a3412]" : "text-v-muted-2"}`}>{o.meter.label}</span>
                 </span>
               ) : null}
             </button>
@@ -857,9 +854,9 @@ export function DeliveryQuestion({
 }
 
 interface Meter {
-  /** One per try: true while it's still available. */
-  pips: boolean[];
+  used: number;
+  limit: number;
   label: string;
-  tone: string;
-  fill: string;
+  /** Nothing left: the label reads as a warning. */
+  warn: boolean;
 }

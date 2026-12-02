@@ -10,12 +10,7 @@ const COLUMNS = [
 /** The public pages' footer: the same links as the VoicEra website. */
 export function SiteFooter() {
   return (
-    <footer className="relative overflow-hidden bg-[#14121a] text-white">
-      <span aria-hidden="true" className="v-dotgrid-light pointer-events-none absolute inset-0" />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-40 -top-56 h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(31,78,232,.45),transparent_65%)]"
-      />
+    <footer className="bg-[#14161a] text-white">
       <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 pb-8 pt-14">
         <div className="flex flex-wrap items-start justify-between gap-10">
           <div className="flex max-w-[34ch] flex-col gap-5">
