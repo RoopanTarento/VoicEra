@@ -375,19 +375,155 @@ textarea:focus {
     transform: none;
   }
 }
-/* The preloader's progress line: a short bar that sweeps across. */
+/* The preloader: the mark breathes, a soft halo pulses, a short line sweeps;
+ * on exit the mark grows and fades (X's launch screen). */
+.v-boot-mark {
+  animation: v-boot-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both, v-boot-breathe 1.8s ease-in-out 0.5s infinite;
+}
+.v-boot-mark-out {
+  animation: v-boot-out 0.32s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+@keyframes v-boot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+@keyframes v-boot-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+@keyframes v-boot-out {
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+.v-boot-halo {
+  animation: v-boot-halo 1.8s ease-out infinite;
+}
+@keyframes v-boot-halo {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
 .v-boot-line {
-  animation: v-boot-line 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: v-boot-line 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 @keyframes v-boot-line {
   from {
     transform: translateX(-100%);
   }
   to {
-    transform: translateX(300%);
+    transform: translateX(200%);
+  }
+}
+
+/* The composer's light: a short blue beam that runs round its border. */
+@property --v-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.v-beam {
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    conic-gradient(from var(--v-beam-angle), var(--v-line-strong) 0deg 200deg, #8fa8ff 250deg, #1f4ee8 300deg, #8fa8ff 335deg, var(--v-line-strong) 360deg) border-box;
+  border: 2px solid transparent;
+  animation: v-beam-turn 4.5s linear infinite;
+}
+.v-beam:focus-within {
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    conic-gradient(from var(--v-beam-angle), #1f4ee8, #8fa8ff, #1f4ee8) border-box;
+}
+@keyframes v-beam-turn {
+  to {
+    --v-beam-angle: 360deg;
+  }
+}
+
+/* The voice-stack pipeline: a pulse runs along the line, each stage lights as
+ * it passes. One 5 s cycle; the pulse reaches stage i at i s, as it lights. */
+.v-pipe-pulse {
+  animation: v-pipe-pulse 5s linear infinite;
+}
+@keyframes v-pipe-pulse {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  80% {
+    left: 100%;
+    opacity: 1;
+  }
+  86%,
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+.v-pipe-trail {
+  transform-origin: left center;
+  animation: v-pipe-trail 5s linear infinite;
+}
+@keyframes v-pipe-trail {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  80% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  92%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+.v-pipe-node {
+  animation: v-pipe-node 5s ease-out infinite;
+  animation-delay: calc(var(--i) * 1s);
+}
+@keyframes v-pipe-node {
+  0%,
+  30%,
+  100% {
+    border-color: rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.75);
+    box-shadow: 0 0 0 0 rgba(31, 78, 232, 0);
+  }
+  4%,
+  16% {
+    border-color: #1f4ee8;
+    background-color: #1f4ee8;
+    color: #fff;
+    box-shadow: 0 0 0 6px rgba(31, 78, 232, 0.18), 0 10px 30px -6px rgba(31, 78, 232, 0.6);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .v-boot-mark,
+  .v-boot-mark-out,
+  .v-boot-halo,
+  .v-beam,
+  .v-pipe-pulse,
+  .v-pipe-trail,
+  .v-pipe-node,
   .v-fade-in,
   .v-modal-in,
   .v-boot-line,

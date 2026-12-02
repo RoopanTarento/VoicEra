@@ -4,18 +4,15 @@ import { useEffect, useRef } from "react";
 import {
   ArrowRight,
   ArrowUp,
-  AudioLines,
   BellRing,
   ClipboardList,
   Compass,
   LifeBuoy,
-  ListChecks,
   Megaphone,
   MessageCircleQuestion,
-  PenLine,
 } from "lucide-react";
 import { Spinner } from "@/components/ui/Spinner";
-import { FixedStack } from "@/components/try/FixedStack";
+import { VoicePipeline } from "@/components/try/VoicePipeline";
 import { SiteFooter } from "@/components/try/SiteFooter";
 import { TrialUsage } from "@/components/try/TrialUsage";
 import type { DemoTemplate, TryAllowance } from "@/lib/api/try-agent";
@@ -29,12 +26,6 @@ const JOB_ICON: Record<string, typeof Compass> = {
   COLLECT: ClipboardList,
   RESOLVE: LifeBuoy,
 };
-
-const HOW_IT_WORKS = [
-  { icon: PenLine, title: "Describe it", body: "Say what the agent should do, in a sentence." },
-  { icon: ListChecks, title: "Answer what's missing", body: "We set it up and ask only what your sentence didn't cover." },
-  { icon: AudioLines, title: "Talk to it", body: "Test it in your browser, or let it call your phone." },
-];
 
 /** The builder's first screen: describe the agent in a sentence (the router
  * picks the template and asks only what's missing), or start from one of the
@@ -63,7 +54,7 @@ export function Landing({
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
 
-  // The box grows with what's typed, up to about six lines.
+  // The box grows with what's typed, up to about seven lines.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -76,13 +67,17 @@ export function Landing({
     if (canSend) onBuild();
   };
 
+  // ChatGPT-style: one slim line that grows as you type, the send button
+  // inside it. On the public page a blue beam runs round its border.
   const composer = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
-      className="flex flex-col gap-2 rounded-[18px] border border-v-line-strong bg-white px-4 pb-3 pt-4 shadow-[0_1px_2px_rgba(20,22,26,.05),0_16px_40px_-20px_rgba(20,22,26,.22)] transition-[border-color,box-shadow] focus-within:border-v-accent focus-within:shadow-[0_0_0_4px_rgba(31,78,232,.10),0_16px_40px_-20px_rgba(20,22,26,.22)] sm:px-5"
+      className={`flex items-end gap-2 rounded-[28px] py-2 pl-5 pr-2 transition-shadow focus-within:shadow-[0_0_0_4px_rgba(31,78,232,.10),0_14px_36px_-18px_rgba(31,78,232,.35)] ${
+        workspace ? "border border-v-line-strong bg-white focus-within:border-v-accent" : "v-beam shadow-[0_14px_36px_-20px_rgba(20,22,26,.28)]"
+      }`}
     >
       <label htmlFor="describe" className="sr-only">
         Describe what the agent should do
@@ -90,7 +85,7 @@ export function Landing({
       <textarea
         id="describe"
         ref={box}
-        rows={2}
+        rows={1}
         maxLength={600}
         value={description}
         onChange={(e) => onDescription(e.target.value)}
@@ -101,23 +96,17 @@ export function Landing({
           }
         }}
         placeholder="Describe what the agent should do"
-        className="min-h-[64px] w-full resize-none bg-transparent text-[17px] leading-relaxed text-v-fg outline-none placeholder:text-v-faint"
+        className="max-h-[188px] min-h-[40px] flex-1 resize-none self-center bg-transparent py-2 text-[16px] leading-6 text-v-fg outline-none placeholder:text-v-faint"
       />
-      <div className="flex items-center justify-between gap-3 border-t border-v-line pt-2.5">
-        <span className="text-[12.5px] text-v-muted">
-          <kbd className="rounded-[4px] border border-v-line bg-v-bg px-1 font-sans text-[11px]">Enter</kbd> to build ·{" "}
-          <kbd className="rounded-[4px] border border-v-line bg-v-bg px-1 font-sans text-[11px]">Shift</kbd> +{" "}
-          <kbd className="rounded-[4px] border border-v-line bg-v-bg px-1 font-sans text-[11px]">Enter</kbd> for a new line
-        </span>
-        <button
-          type="submit"
-          disabled={!canSend}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[10px] bg-v-accent px-4 text-[14px] font-semibold text-white transition-colors hover:bg-v-accent-deep disabled:bg-[#c8d2f5]"
-        >
-          {routing ? <Spinner /> : <ArrowUp className="size-4" strokeWidth={2.2} />}
-          Build agent
-        </button>
-      </div>
+      <button
+        type="submit"
+        disabled={!canSend}
+        aria-label="Build agent"
+        title="Build agent (Enter)"
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-v-accent text-white transition-[background-color,transform] hover:bg-v-accent-deep active:scale-95 disabled:bg-[#c8d2f5]"
+      >
+        {routing ? <Spinner /> : <ArrowUp className="size-[18px]" strokeWidth={2.4} />}
+      </button>
     </form>
   );
 
@@ -203,29 +192,9 @@ export function Landing({
             </div>
           ) : null}
         </div>
-        <div className="border-t border-v-line bg-v-bg/60 py-4">
-          <FixedStack />
-        </div>
       </section>
 
-      <section aria-label="How it works" className="mx-auto w-full max-w-6xl px-4 pt-14 sm:px-6">
-        <ol className="m-0 grid list-none grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-v-line bg-v-line p-0 md:grid-cols-3">
-          {HOW_IT_WORKS.map((s, i) => (
-            <li key={s.title} className="flex items-start gap-4 bg-white px-6 py-5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-v-pale text-v-accent">
-                <s.icon className="size-[18px]" strokeWidth={1.9} aria-hidden="true" />
-              </span>
-              <span className="flex flex-col gap-0.5">
-                <span className="text-[12px] font-semibold text-v-muted">Step {i + 1}</span>
-                <span className="text-[15.5px] font-semibold tracking-tight">{s.title}</span>
-                <span className="text-[13.5px] leading-relaxed text-v-muted-2">{s.body}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-16 sm:px-6">
+      <section className="mx-auto w-full max-w-6xl px-4 pb-16 pt-14 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
             <span className="text-[13px] font-semibold text-v-accent">Or start from a template</span>
@@ -236,6 +205,7 @@ export function Landing({
         {templateGrid}
       </section>
 
+      <VoicePipeline />
       <SiteFooter />
     </div>
   );
