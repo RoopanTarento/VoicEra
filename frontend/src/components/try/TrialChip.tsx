@@ -18,7 +18,7 @@ function Ticks({ left, limit, size = "sm" }: { left: number; limit: number; size
   );
 }
 
-/** Signed out: the free trial as a quiet pill in the top bar, one tick per try
+/** Signed out: the test limits ("Tests left") as a quiet pill in the top bar, one tick per try
  * left, so it is always in sight without taking room on the page. Clicking it
  * opens the breakdown in a dropdown; a click outside or Escape closes it. */
 export function TrialChip({ allowance }: { allowance: TryAllowance }) {
@@ -66,12 +66,12 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Free trial: ${browser.left} of ${browser.limit} browser tests and ${phone.left} of ${phone.limit} phone call left`}
+        aria-label={`Tests left: ${browser.left} of ${browser.limit} browser tests and ${phone.left} of ${phone.limit} phone call left`}
         className={`inline-flex h-9 items-center gap-3 rounded-full border bg-white pl-3.5 pr-3 text-[13px] font-medium text-v-fg transition-[border-color,box-shadow] ${
           open ? "border-v-fg/25 shadow-[0_0_0_3px_rgba(20,22,26,.05)]" : "border-v-line hover:border-v-line-strong"
         }`}
       >
-        <span className="hidden sm:inline">Free trial</span>
+        <span className="hidden sm:inline">Tests left</span>
         <span className="hidden h-4 w-px bg-v-line sm:block" aria-hidden="true" />
         <span className="flex items-center gap-1.5">
           <Monitor className="size-[13px] text-v-muted" strokeWidth={2} aria-hidden="true" />
@@ -86,11 +86,11 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
       {open ? (
         <div
           role="dialog"
-          aria-label="Your free trial"
+          aria-label="Your test limits"
           className="v-rise-in fixed inset-x-4 top-[72px] z-40 overflow-hidden rounded-[14px] border border-v-line bg-white shadow-[0_1px_2px_rgba(20,22,26,.04),0_24px_56px_-24px_rgba(20,22,26,.4)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[330px]"
         >
           <div className="px-5 pb-1 pt-4">
-            <p className="m-0 text-[14px] font-semibold text-v-fg">Your free trial</p>
+            <p className="m-0 text-[14px] font-semibold text-v-fg">Your test limits</p>
             <p className="m-0 mt-0.5 text-[12.5px] leading-snug text-v-muted">No account needed. Each test builds a fresh agent.</p>
           </div>
 
