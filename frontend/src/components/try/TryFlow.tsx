@@ -10,6 +10,7 @@ import { Landing } from "@/components/try/Landing";
 import { LiveCall, type EndedCall } from "@/components/try/LiveCall";
 import { PackageBuilderFrame, SaveToAgents } from "@/components/try/PackageBuilderFrame";
 import { PhoneLive, PhoneStart, type PhoneOutcome } from "@/components/try/PhoneCall";
+import { Orchestration, type OrchestrationResult } from "@/components/try/Orchestration";
 import { PromptTrail } from "@/components/try/PromptTrail";
 import { Ready } from "@/components/try/Ready";
 import { SandboxFeatures, firstAgentBuilt } from "@/components/try/SandboxFeatures";
@@ -54,6 +55,7 @@ const noSubscribe = () => () => {};
 
 export type Stage =
   | "landing"
+  | "orchestrating"
   | "q1"
   | "q2"
   | "q3"
@@ -66,7 +68,7 @@ export type Stage =
   | "summary"
   | "limit";
 
-const STEP: Partial<Record<Stage, TryStep>> = { q1: 1, q2: 1, q3: 1, q4: 1, creating: 1, ready: 2, "phone-failed": 2, summary: 3 };
+const STEP: Partial<Record<Stage, TryStep>> = { orchestrating: 1, q1: 1, q2: 1, q3: 1, q4: 1, creating: 1, ready: 2, "phone-failed": 2, summary: 3 };
 const QUESTION_INDEX: Partial<Record<Stage, number>> = { q1: 1, q2: 2, q3: 3, q4: 4 };
 
 // Names of the agents this browser built before signing up (display only: the
@@ -111,6 +113,9 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   const [description, setDescription] = useState("");
   const [prompt, setPrompt] = useState<string | null>(null);
   const [routing, setRouting] = useState(false);
+  // The prompt's set-up, shown step by step before the questions.
+  const [orchestrated, setOrchestrated] = useState<OrchestrationResult | null>(null);
+  const [afterOrchestration, setAfterOrchestration] = useState<Stage>("q1");
   const [routeNotice, setRouteNotice] = useState("");
   const [setup, setSetup] = useState<Setup | null>(null);
   const [sources, setSources] = useState<DemoSources | null>(null);
@@ -256,28 +261,39 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
 
   async function routeAndStart() {
     if (!catalogue || !description.trim()) return;
+    const text = description.trim();
     setRouting(true);
     setRouteNotice("");
+    setPrompt(text);
+    setOrchestrated(null);
+    setSetup(null);
+    // The chat opens at once: the set-up animates while the router works.
+    setStage("orchestrating");
     try {
-      const text = description.trim();
       const r = await routeDescription(text);
       if (!r.template_id) {
+        setPrompt(null);
+        setStage("landing");
         setRouteNotice(r.reason || "That isn't something a public-service agent can do. Try describing it differently, or pick a template.");
         return;
       }
       const sectorId = r.sector_id;
-      setPrompt(text);
-      setSetup({
-        ...newSetup(r.template_id),
-        sectorId,
-        topic: r.topic,
-        language: defaultLanguage(catalogue, r.language),
-      });
+      const language = defaultLanguage(catalogue, r.language);
+      setSetup({ ...newSetup(r.template_id), sectorId, topic: r.topic, language });
       // Only what the prompt didn't answer is asked: the router's ask_next
       // decides which question opens; Q2 is always shown once there is a
       // sector, so the visitor sees what the agent will know.
-      setStage(!sectorId ? "q1" : r.ask_next === "q3" ? "q3" : "q2");
+      const next: Stage = !sectorId ? "q1" : r.ask_next === "q3" ? "q3" : "q2";
+      setAfterOrchestration(next);
+      setOrchestrated({
+        template: catalogue.templates.find((t) => t.template_id === r.template_id)?.name ?? "A ready-made template",
+        sector: catalogue.sectors.find((x) => x.sector_id === sectorId)?.name ?? null,
+        language: language && language === r.language ? (catalogue.languages.find((l) => l.code === language)?.name ?? null) : null,
+        remaining: 5 - (QUESTION_INDEX[next] ?? 1),
+      });
     } catch (err) {
+      setPrompt(null);
+      setStage("landing");
       setRouteNotice(err instanceof Error ? err.message : "Couldn't read that just now. Pick a template instead.");
     } finally {
       setRouting(false);
@@ -523,6 +539,8 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     body = (
       <BrowserTriesUsed resetsAt={limitResetsAt ?? allowance?.browser.resets_at ?? null} limit={allowance?.browser.limit ?? 4} agentNames={built} />
     );
+  } else if (stage === "orchestrating" && prompt) {
+    body = <Orchestration prompt={prompt} result={orchestrated} onDone={() => setStage(afterOrchestration)} />;
   } else if (stage === "landing" || !setup || !template) {
     body = (
       <Landing

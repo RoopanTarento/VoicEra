@@ -7,14 +7,17 @@ import { Spinner } from "@/components/ui/Spinner";
 import { usePermissions } from "@/components/PermissionsProvider";
 import { getRoleCatalogue, type PermissionMatrixGroup, type RoleCatalogue, type RoleInfo } from "@/lib/api/rbac";
 
-/** The four roles, most senior first. Anything else the API still knows about
- * (the retired agent_builder/analyst/auditor) acts as Viewer. */
-export const ROLE_ORDER = ["super_admin", "admin", "campaign_manager", "member"] as const;
+/** The roles offered, most senior first. Anything else the API still knows
+ * about (the retired agent_builder/analyst/auditor) acts as Viewer. */
+export const ROLE_ORDER = ["super_admin", "admin", "member"] as const;
 
-/** Which of the four columns a stored role belongs to. */
+/** No longer offered or shown as a column, but people who already hold it keep it. */
+const KEPT_ROLES = ["campaign_manager"];
+
+/** Which role a stored role reads as. */
 export function effectiveRoleId(role: string | null | undefined): string | null {
   if (!role) return null;
-  return (ROLE_ORDER as readonly string[]).includes(role) ? role : "member";
+  return (ROLE_ORDER as readonly string[]).includes(role) || KEPT_ROLES.includes(role) ? role : "member";
 }
 
 /** Matrix rows a role has, grouped by area; areas with nothing are dropped. */
@@ -96,7 +99,7 @@ function Mark({ yes }: { yes: boolean }) {
   );
 }
 
-/** Read-only: what each of the four roles can do. Roles are changed on the
+/** Read-only: what each of the three roles can do. Roles are changed on the
  * Members page, never here. */
 export function Roles() {
   const { me } = usePermissions();
@@ -129,7 +132,7 @@ export function Roles() {
       <div className="flex flex-col gap-1.5 border-b border-v-line pb-6">
         <h1 className="text-3xl font-semibold tracking-tight">Roles &amp; Permissions</h1>
         <p className="max-w-[70ch] text-sm font-light leading-relaxed text-v-muted">
-          What each of the four roles in your organisation can do. Roles are fixed; this page is for reference.
+          What each of the three roles in your organisation can do. Roles are fixed; this page is for reference.
           {me?.role_label ? ` You're signed in as ${me.role_label}.` : ""}
         </p>
       </div>
@@ -142,7 +145,7 @@ export function Roles() {
             <Link href="/members" className="font-medium text-v-accent hover:underline">
               Members
             </Link>{" "}
-            and click their role. The Super admin can grant any role; Admins can grant Campaign manager or Viewer.
+            and click their role. The Super admin can grant Admin or Viewer; Admins can grant Viewer.
           </span>
         </div>
         <div className="flex items-start gap-2.5 rounded-v-md border border-v-line bg-v-surface-sunk px-4 py-3 text-[13px] text-v-body">

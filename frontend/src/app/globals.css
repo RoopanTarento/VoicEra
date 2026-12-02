@@ -318,9 +318,47 @@ textarea:focus {
     transform: scaleX(0);
   }
 }
+/* The prompt orchestration: a turning arc, a soft ring and typing dots. */
+.v-orch-spin {
+  animation: v-orch-spin 0.9s linear infinite;
+}
+@keyframes v-orch-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.v-orch-pulse {
+  animation: v-orch-pulse 1.4s ease-out infinite;
+}
+@keyframes v-orch-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(31, 78, 232, 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgba(31, 78, 232, 0);
+  }
+}
+.v-orch-dot {
+  animation: v-orch-dot 1s ease-in-out infinite;
+}
+@keyframes v-orch-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .v-rise-in,
-  .v-bar-fill {
+  .v-bar-fill,
+  .v-orch-spin,
+  .v-orch-pulse,
+  .v-orch-dot {
     animation: none !important;
   }
 }

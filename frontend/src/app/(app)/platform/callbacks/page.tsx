@@ -3,7 +3,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, PhoneCall, RefreshCw } from "lucide-react";
 import { usePermissions } from "@/components/PermissionsProvider";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
+import {
+  EmptyState,
+  ErrorBanner,
+  Loading,
+  SecureHeader,
+  SectionTitle,
+  TableShell,
+  Td,
+  Th,
+  errorText,
+  formatWhen,
+} from "@/components/secure/shared";
 import {
   callbackSummary,
   exportCallbackRequests,
@@ -15,15 +29,20 @@ import {
 } from "@/lib/api/callbacks";
 
 const KIND_LABEL: Record<string, string> = { asr: "Speech recognition", tts: "Voice", llm: "Language model", telephony: "Telephony" };
-const KIND_COLOR: Record<string, string> = { asr: "#1f4ee8", tts: "#0e9f6e", llm: "#7c3aed", telephony: "#d97706" };
 const STATUSES: CallbackStatus[] = ["new", "contacted", "closed"];
+const label = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-function when(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function Stat({ title, value }: { title: string; value: number }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-v-md border border-v-line bg-white px-4 py-3.5">
+      <span className="font-mono text-[10px] uppercase tracking-[.14em] text-v-muted">{title}</span>
+      <span className="text-[26px] font-semibold leading-tight tracking-tight tabular-nums">{value}</span>
+    </div>
+  );
 }
 
-/** Platform admins: who asked for which provider (lead generation), with trends and an export. */
+/** Platform admins: which sandbox organisations asked about which providers
+ * (lead generation), with trends, a status per request and a CSV export. */
 export default function CallbackRequestsPage() {
   const { can, loaded } = usePermissions();
   const allowed = can("platform:manage");
@@ -37,21 +56,21 @@ export default function CallbackRequestsPage() {
 
   const load = useCallback(async () => {
     if (!allowed) return;
-    setLoading(true);
     try {
       const [s, list] = await Promise.all([callbackSummary(), listCallbackRequests({ kind: kind || undefined, status: status || undefined })]);
       setSummary(s);
       setRows(list.items);
       setError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't load callback requests.");
+      setError(errorText(err, "Couldn't load callback requests."));
     } finally {
       setLoading(false);
     }
   }, [allowed, kind, status]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the API when the filters change
+    // Fetch on mount and filter change; state is only set after the request resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
@@ -66,7 +85,7 @@ export default function CallbackRequestsPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't export.");
+      setError(errorText(err, "Couldn't export."));
     } finally {
       setExporting(false);
     }
@@ -77,7 +96,7 @@ export default function CallbackRequestsPage() {
     try {
       await setCallbackStatus(id, next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't update the status.");
+      setError(errorText(err, "Couldn't update the status."));
       void load();
     }
   }
@@ -86,177 +105,156 @@ export default function CallbackRequestsPage() {
   const maxProvider = useMemo(() => Math.max(1, ...(summary?.by_provider ?? []).map((p) => p.count)), [summary]);
 
   if (loaded && !allowed) {
-    return <main className="p-6 text-[14px] text-v-muted-2">Only platform admins can see callback requests.</main>;
+    return (
+      <main className="flex w-full flex-col gap-6">
+        <SecureHeader title="Callback requests" description="Sandbox organisations asking about providers outside the fixed stack." />
+        <EmptyState icon={<PhoneCall className="size-8" strokeWidth={1.5} />} title="Platform admins only" body="This area is for the VoicEra platform team." />
+      </main>
+    );
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-[1120px] flex-col gap-7 pb-16 animate-v-rise">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-v-accent">Platform · lead generation</span>
-          <h1 className="m-0 text-[30px] font-semibold leading-tight tracking-[-.6px]">Callback requests</h1>
-          <p className="m-0 text-[14.5px] font-light text-v-muted-2">Sandbox organisations asking for a provider outside the fixed stack.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-2 rounded-[10px] border border-v-line-strong bg-white px-4 py-2.5 text-[13.5px] font-semibold text-v-muted-2 hover:text-v-fg">
-            <RefreshCw className={`size-3.5 ${loading ? "animate-v-spin-fast" : ""}`} strokeWidth={2} />
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => void download()}
-            disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-[10px] bg-v-accent px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep disabled:opacity-60"
-          >
-            {exporting ? <Spinner /> : <Download className="size-4" strokeWidth={2} />}
-            Export for Excel (CSV)
-          </button>
-        </div>
-      </div>
-
-      {error ? <div className="rounded-v-md border border-v-danger-line bg-v-danger-pale px-4 py-3 text-sm text-v-danger">{error}</div> : null}
+    <main className="flex w-full flex-col gap-6">
+      <SecureHeader
+        title="Callback requests"
+        description="Sandbox organisations asking about a speech, voice, language model or telephony provider outside the fixed stack. Phone numbers are stored masked."
+        actions={
+          <>
+            <Button variant="outline" onClick={() => void load()}>
+              <RefreshCw className="size-4" strokeWidth={1.9} />
+              Refresh
+            </Button>
+            <Button onClick={() => void download()} disabled={exporting}>
+              {exporting ? <Spinner /> : <Download className="size-4" strokeWidth={1.9} />}
+              Export for Excel (CSV)
+            </Button>
+          </>
+        }
+      />
+      {error ? <ErrorBanner message={error} /> : null}
 
       {summary ? (
         <>
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-            <div className="col-span-2 flex flex-col gap-1 rounded-[14px] border border-v-line bg-white p-5">
-              <span className="text-[12.5px] font-semibold text-v-muted-2">All requests</span>
-              <span className="text-[34px] font-semibold leading-none tracking-[-.8px] tabular-nums">{summary.total}</span>
-              <span className="text-[13px] text-v-muted">{summary.last_7_days} in the last 7 days</span>
-            </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+            <Stat title="All requests" value={summary.total} />
+            <Stat title="Last 7 days" value={summary.last_7_days} />
             {["asr", "tts", "llm", "telephony"].map((k) => (
-              <div key={k} className="flex flex-col gap-1 rounded-[14px] border border-v-line bg-white p-5">
-                <span className="flex items-center gap-2 text-[12.5px] font-semibold text-v-muted-2">
-                  <span className="size-2 rounded-full" style={{ background: KIND_COLOR[k] }} />
-                  {KIND_LABEL[k]}
-                </span>
-                <span className="text-[28px] font-semibold leading-none tracking-[-.6px] tabular-nums">{summary.by_kind[k] ?? 0}</span>
-              </div>
+              <Stat key={k} title={KIND_LABEL[k]} value={summary.by_kind[k] ?? 0} />
             ))}
-          </section>
+          </div>
 
-          <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <div className="flex flex-col gap-4 rounded-[14px] border border-v-line bg-white p-6">
-              <span className="text-[15px] font-bold">Requests per day · last 30 days</span>
-              <div className="flex h-[150px] items-end gap-1" role="img" aria-label="Requests per day over the last 30 days">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <div className="flex flex-col gap-3 rounded-v-md border border-v-line bg-white p-4">
+              <SectionTitle title="Requests per day" note="Last 30 days, India time" />
+              <div className="flex h-[140px] items-end gap-1" role="img" aria-label="Requests per day over the last 30 days">
                 {summary.by_day.map((d) => (
-                  <span key={d.date} className="group relative flex h-full flex-1 items-end">
+                  <span key={d.date} title={`${d.date}: ${d.count}`} className="flex h-full flex-1 items-end">
                     <span
-                      className="w-full rounded-t-[4px] bg-v-accent/80 transition-colors group-hover:bg-v-accent"
-                      style={{ height: `${Math.max(d.count ? 6 : 2, (d.count / maxDay) * 100)}%`, opacity: d.count ? 1 : 0.25 }}
+                      className={`w-full rounded-t-[3px] ${d.count ? "bg-v-accent" : "bg-v-track"}`}
+                      style={{ height: `${Math.max(d.count ? 6 : 3, (d.count / maxDay) * 100)}%` }}
                     />
-                    <span className="pointer-events-none absolute -top-7 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-v-fg px-2 py-0.5 text-[11px] text-white group-hover:block">
-                      {d.date.slice(5)} · {d.count}
-                    </span>
                   </span>
                 ))}
               </div>
-              <div className="flex justify-between text-[11.5px] text-v-muted">
+              <div className="flex justify-between text-[11px] text-v-muted">
                 <span>{summary.by_day[0]?.date ?? ""}</span>
                 <span>{summary.by_day.at(-1)?.date ?? ""}</span>
               </div>
             </div>
-            <div className="flex flex-col gap-3 rounded-[14px] border border-v-line bg-white p-6">
-              <span className="text-[15px] font-bold">Most requested providers</span>
+            <div className="flex flex-col gap-3 rounded-v-md border border-v-line bg-white p-4">
+              <SectionTitle title="Most requested providers" />
               {summary.by_provider.length ? (
                 summary.by_provider.slice(0, 8).map((p) => (
                   <div key={`${p.provider_id}-${p.kind}`} className="flex flex-col gap-1">
-                    <span className="flex justify-between text-[13.5px]">
-                      <span className="font-semibold">{p.provider_name}</span>
-                      <span className="tabular-nums text-v-muted-2">{p.count}</span>
+                    <span className="flex justify-between text-[13px]">
+                      <span className="font-medium">
+                        {p.provider_name} <span className="text-[11px] font-normal text-v-dim">{KIND_LABEL[p.kind] ?? p.kind}</span>
+                      </span>
+                      <span className="tabular-nums text-v-muted">{p.count}</span>
                     </span>
-                    <span className="h-2 overflow-hidden rounded-full bg-v-track">
-                      <span className="block h-full rounded-full" style={{ width: `${(p.count / maxProvider) * 100}%`, background: KIND_COLOR[p.kind] ?? "#1f4ee8" }} />
+                    <span className="h-1.5 overflow-hidden rounded-full bg-v-track">
+                      <span className="block h-full rounded-full bg-v-accent" style={{ width: `${(p.count / maxProvider) * 100}%` }} />
                     </span>
                   </div>
                 ))
               ) : (
-                <span className="text-[13.5px] text-v-muted-2">No requests yet.</span>
+                <span className="text-[13px] text-v-muted">No requests yet.</span>
               )}
             </div>
-          </section>
+          </div>
         </>
-      ) : loading ? (
-        <div className="flex items-center gap-2 text-sm text-v-muted">
-          <Spinner light={false} /> Loading…
-        </div>
       ) : null}
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-2 text-[15px] font-bold">Requests</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value)} className="rounded-full border border-v-line bg-white px-3 py-1.5 text-[13px]" aria-label="Kind">
+      <div className="flex flex-wrap gap-3">
+        <div className="w-56">
+          <Select id="callbacks-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">All kinds</option>
             {Object.entries(KIND_LABEL).map(([k, l]) => (
               <option key={k} value={k}>
                 {l}
               </option>
             ))}
-          </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-full border border-v-line bg-white px-3 py-1.5 text-[13px]" aria-label="Status">
-            <option value="">All statuses</option>
+          </Select>
+        </div>
+        <div className="w-48">
+          <Select id="callbacks-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Any status</option>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s[0].toUpperCase() + s.slice(1)}
+                {label(s)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
-        <div className="overflow-x-auto rounded-[14px] border border-v-line bg-white">
-          <table className="w-full min-w-[820px] border-collapse text-left text-[13.5px]">
-            <thead>
-              <tr className="border-b border-v-line text-[11.5px] uppercase tracking-[.08em] text-v-muted">
-                <th className="px-4 py-3 font-semibold">When</th>
-                <th className="px-4 py-3 font-semibold">Organisation</th>
-                <th className="px-4 py-3 font-semibold">Requested by</th>
-                <th className="px-4 py-3 font-semibold">Provider</th>
-                <th className="px-4 py-3 font-semibold">Note</th>
-                <th className="px-4 py-3 font-semibold">Phone</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-b border-v-line last:border-b-0 hover:bg-v-soft/40">
-                  <td className="whitespace-nowrap px-4 py-3 text-v-muted-2">{when(r.created_at)}</td>
-                  <td className="px-4 py-3 font-semibold">{r.org_name || r.org_id || "—"}</td>
-                  <td className="px-4 py-3">{r.requested_by || "—"}</td>
-                  <td className="px-4 py-3">
-                    <span className="flex items-center gap-2">
-                      <span className="size-2 rounded-full" style={{ background: KIND_COLOR[r.kind] ?? "#1f4ee8" }} />
-                      {r.provider_name}
-                    </span>
-                  </td>
-                  <td className="max-w-[260px] px-4 py-3 text-v-muted-2">{r.note || "—"}</td>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-[12.5px]">{r.contact_phone_masked || "—"}</td>
-                  <td className="px-4 py-3">
-                    <select
-                      value={r.status}
-                      onChange={(e) => void changeStatus(r.id, e.target.value as CallbackStatus)}
-                      className="rounded-full border border-v-line bg-white px-2.5 py-1 text-[12.5px]"
-                      aria-label={`Status of ${r.provider_name} request`}
-                    >
+      </div>
+
+      {loading && rows.length === 0 ? (
+        <Loading label="Loading callback requests" />
+      ) : rows.length === 0 ? (
+        <EmptyState icon={<PhoneCall className="size-8" strokeWidth={1.5} />} title="No callback requests" body="They appear here when a sandbox organisation asks about a provider." />
+      ) : (
+        <TableShell minWidth={960}>
+          <thead>
+            <tr>
+              <Th>Time</Th>
+              <Th>Organisation</Th>
+              <Th>Requested by</Th>
+              <Th>Provider</Th>
+              <Th>Note</Th>
+              <Th>Phone</Th>
+              <Th>Status</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <Td className="whitespace-nowrap text-v-muted">{formatWhen(r.created_at)}</Td>
+                <Td className="font-medium">{r.org_name || r.org_id || "—"}</Td>
+                <Td className="text-xs">{r.requested_by || "—"}</Td>
+                <Td>
+                  <span className="flex flex-col">
+                    <span className="font-medium">{r.provider_name}</span>
+                    <span className="text-[11px] text-v-dim">{KIND_LABEL[r.kind] ?? r.kind}</span>
+                  </span>
+                </Td>
+                <Td className="max-w-[260px] text-xs text-v-muted">{r.note || "—"}</Td>
+                <Td className="whitespace-nowrap font-mono text-[12px]">{r.contact_phone_masked || "—"}</Td>
+                <Td>
+                  <div className="w-36">
+                    <Select id={`callback-status-${r.id}`} value={r.status} onChange={(e) => void changeStatus(r.id, e.target.value as CallbackStatus)}>
                       {STATUSES.map((s) => (
                         <option key={s} value={s}>
-                          {s[0].toUpperCase() + s.slice(1)}
+                          {label(s)}
                         </option>
                       ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-              {!rows.length && !loading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-v-muted-2">
-                    <PhoneCall className="mx-auto mb-2 size-5 text-v-muted" strokeWidth={1.8} />
-                    No callback requests yet.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                    </Select>
+                  </div>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </TableShell>
+      )}
     </main>
   );
 }

@@ -95,10 +95,10 @@ def test_phone_minutes_off_when_set_to_zero_or_limits_off(client, secure_db, mon
     sandbox_limits.check_call_start("pm4", phone=True)
 
 
-def test_test_minutes_default_to_240(client, secure_db):
-    assert settings.SANDBOX_TEST_MINUTES_PER_DAY == 240
-    _log(secure_db, "pm5", 240 * 60, call_type="web")
-    with pytest.raises(sandbox_limits.SandboxLimitError, match="240 test minutes"):
+def test_test_minutes_default_to_180(client, secure_db):
+    assert settings.SANDBOX_TEST_MINUTES_PER_DAY == 180
+    _log(secure_db, "pm5", 180 * 60, call_type="web")
+    with pytest.raises(sandbox_limits.SandboxLimitError, match="180 test minutes"):
         sandbox_limits.check_call_start("pm5")
 
 

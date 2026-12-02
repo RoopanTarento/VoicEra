@@ -17,7 +17,7 @@ interface Slide {
 const SLIDES: Slide[] = [
   { eyebrow: "The sandbox", title: "Talk to your agent in under a minute.", line: "Describe it in a sentence, or start from a ready-made package." },
   { eyebrow: "Languages", title: "22+ languages, one fixed stack.", line: "Every scheduled Indian language, from listening to speaking." },
-  { eyebrow: "Free to test", title: "240 call minutes a day.", line: "Up to 5 calls at once, for your whole organisation." },
+  { eyebrow: "Free to test", title: "180 call minutes a day.", line: "Browser and phone together, up to 5 calls at once." },
   { eyebrow: "On your phone", title: "Your agent calls you.", line: "60 phone minutes a day to any Indian mobile." },
   { eyebrow: "Knowledge", title: "Answers it can stand behind.", line: "Verified cards for each department, plus your own English PDFs." },
 ];

@@ -112,6 +112,9 @@ ROLES: dict[str, Role] = {
             "lists:read", "campaigns:run", "campaigns:export", "calls:test", "recordings:read",
             "telemetry:read", "gateway:read",
         },
+        # No longer offered (not shown in Roles & permissions, can't be granted);
+        # people who already hold it keep its permissions.
+        assignable=False,
     ),
     "member": Role(
         "member", "Viewer",

@@ -193,7 +193,7 @@ def test_limits_endpoint_shows_every_limit_with_this_workspaces_use(client, secu
     body = client.get("/api/v1/sandbox/limits", headers=headers).json()
     assert body["organisations"]["limit"] == 2
     assert body["agents"] == {"limit": None, "used": 2}
-    assert body["test_minutes"]["limit"] == 240 and body["test_minutes"]["used"] == 1.5
+    assert body["test_minutes"]["limit"] == 180 and body["test_minutes"]["used"] == 1.5
     assert body["phone_minutes"]["limit"] == 60 and body["phone_minutes"]["used"] == 1.5
     assert body["phone_minutes"]["resets_at"] == body["test_minutes"]["resets_at"]
     assert body["concurrency"] == {"limit": 5, "used": 0}

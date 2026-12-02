@@ -685,20 +685,26 @@ export function Integrations({
       </div>
 
       {sandbox ? (
-        <section className="flex flex-col gap-3 rounded-[14px] border border-v-line bg-white p-5">
-          <span className="text-[13px] font-semibold text-v-muted-2">Provided by your sandbox</span>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {[...FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })), { key: "plivo", kind: "Phone", name: "Plivo", role: "Calls" }].map((p) => (
-              <div key={p.key} className="flex flex-col gap-1 rounded-[10px] border border-v-line bg-v-bg/60 px-3.5 py-2.5">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[.12em] text-v-muted">
-                  {p.role} · {p.kind}
-                </span>
-                <span className="flex items-center gap-2 text-[14.5px] font-semibold">
-                  <Check className="size-4 text-[#047857]" strokeWidth={2.4} />
-                  {p.name}
-                </span>
-              </div>
-            ))}
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <h2 className="font-mono text-[10px] uppercase tracking-[.16em] text-v-muted">Provided by your sandbox</h2>
+            <Badge tone="accent">4</Badge>
+          </div>
+          <div className="overflow-hidden rounded-v-md border border-v-line bg-white">
+            <div className="divide-y divide-v-line">
+              {[...FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })), { key: "plivo", kind: "Telephony", name: "Plivo", role: "Phone calls" }].map((p) => (
+                <div key={p.key} className="flex items-center justify-between gap-3 px-4 py-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/10">
+                      <Check className="size-4 text-emerald-600" strokeWidth={2} />
+                    </span>
+                    <span className="font-medium text-v-fg">{p.name}</span>
+                    <span className="rounded-full border border-v-line bg-v-soft px-1.5 py-0.5 text-[10px] font-medium text-v-muted-2">{p.kind}</span>
+                  </div>
+                  <span className="text-xs text-v-muted">{p.role}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       ) : null}
@@ -846,9 +852,9 @@ export function Integrations({
                         </div>
                         {sandbox && !connected ? (
                           SANDBOX_PROVIDED.has(entry.providerId) ? (
-                            <span className="text-[12.5px] font-semibold text-[#047857]">Provided by sandbox</span>
+                            <span className="text-xs font-medium text-emerald-600">Provided by sandbox</span>
                           ) : requested.has(entry.providerId) ? (
-                            <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-v-muted-2">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-v-muted">
                               <Check className="size-3.5" strokeWidth={2.2} />
                               Callback requested
                             </span>
@@ -955,14 +961,14 @@ export function Integrations({
                         <span className="font-medium text-v-fg">{name}</span>
                         {sandbox ? (
                           SANDBOX_PROVIDED.has(entry.providerId) ? (
-                            <span className="rounded-[6px] bg-[#ecfdf3] px-2 py-1 text-xs font-semibold text-[#047857]">Provided</span>
+                            <span className="rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-emerald-600">Provided</span>
                           ) : requested.has(entry.providerId) ? (
-                            <span className="flex items-center gap-1 rounded-[6px] bg-v-pale px-2 py-1 text-xs font-semibold text-v-muted-2">
+                            <span className="flex items-center gap-1 rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-v-muted">
                               <Check className="size-3.5" strokeWidth={2.2} />
                               Requested
                             </span>
                           ) : (
-                            <span className="flex items-center gap-1 rounded-[6px] border border-v-accent/30 bg-v-pale px-2 py-1 text-xs font-semibold text-v-accent">
+                            <span className="flex items-center gap-1 rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-v-accent">
                               <PhoneCall className="size-3.5" strokeWidth={1.75} />
                               Request a callback
                             </span>

@@ -210,7 +210,7 @@ def test_bot_service_token_keeps_working(app_client):
 
 def test_owner_changes_roles_and_change_applies(app_client):
     owner = _h("owner@a.example", ORG_A, "super_admin")
-    r = app_client.patch("/api/v1/members/role", json={"email": "member@a.example", "role": "campaign_manager"}, headers=owner)
+    r = app_client.patch("/api/v1/members/role", json={"email": "member@a.example", "role": "admin"}, headers=owner)
     assert r.status_code == 200 and r.json()["previous_role"] == "member"
     after = _h("member@a.example", ORG_A, "member")
     assert app_client.post("/api/v1/secure/contact-sets", json={"name": "x", "all_active": True}, headers=after).status_code == 403
@@ -369,3 +369,14 @@ def test_retired_roles_act_as_member_and_are_migrated(app_client, secure_db):
     roles = {m["email"]: m["role"] for m in secure_db["Memberships"].find({"org_id": ORG_A})}
     assert roles["builder@a.example"] == roles["analyst@a.example"] == roles["auditor@a.example"] == "member"
     assert roles["cm@a.example"] == "campaign_manager"
+
+
+def test_campaign_manager_is_no_longer_granted_but_kept(app_client):
+    """Campaign manager isn't offered any more: it can't be granted, but people
+    who hold it keep its permissions."""
+    assert not rbac.ROLES["campaign_manager"].assignable
+    assert "campaign_manager" not in rbac.ASSIGNABLE_ROLES
+    owner = _h("owner@a.example", ORG_A, "super_admin")
+    r = app_client.patch("/api/v1/members/role", json={"email": "member@a.example", "role": "campaign_manager"}, headers=owner)
+    assert r.status_code in (400, 403, 422), r.text
+    assert rbac.permissions_for("campaign_manager") >= {"campaigns:run", "lists:read"}

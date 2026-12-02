@@ -1,20 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import Link from "next/link";
 import {
   ArrowRight,
   ArrowUp,
+  AudioLines,
   BellRing,
   ClipboardList,
   Compass,
   LifeBuoy,
+  ListChecks,
   Megaphone,
   MessageCircleQuestion,
+  PenLine,
 } from "lucide-react";
 import { Spinner } from "@/components/ui/Spinner";
 import { FixedStack } from "@/components/try/FixedStack";
 import { SiteFooter } from "@/components/try/SiteFooter";
 import { TrialUsage } from "@/components/try/TrialUsage";
+import { SANDBOX_FEATURES } from "@/lib/sandbox-features";
 import type { DemoTemplate, TryAllowance } from "@/lib/api/try-agent";
 
 /** An icon per template job, so the cards scan at a glance (one accent colour). */
@@ -27,12 +32,10 @@ const JOB_ICON: Record<string, typeof Compass> = {
   RESOLVE: LifeBuoy,
 };
 
-/** Prompts a visitor can start from (they fill the box; nothing is sent until Build). */
-const SUGGESTIONS = [
-  "Answer questions about new electricity connections in Kannada",
-  "Remind mothers about their child's next vaccination, in Hindi",
-  "Take water supply complaints and give a ticket number",
-  "Tell farmers today's mandi prices in Marathi",
+const HOW_IT_WORKS = [
+  { icon: PenLine, title: "Describe it", body: "Say what the agent should do, in a sentence." },
+  { icon: ListChecks, title: "Answer what's missing", body: "We set it up and ask only what your sentence didn't cover." },
+  { icon: AudioLines, title: "Talk to it", body: "Test it in your browser, or let it call your phone." },
 ];
 
 /** The builder's first screen: describe the agent in a sentence (the router
@@ -61,14 +64,6 @@ export function Landing({
   allowance?: TryAllowance | null;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
-  const [hint, setHint] = useState(0);
-
-  // The placeholder cycles through examples while the box is empty.
-  useEffect(() => {
-    if (description) return;
-    const id = window.setInterval(() => setHint((i) => (i + 1) % SUGGESTIONS.length), 4000);
-    return () => window.clearInterval(id);
-  }, [description]);
 
   // The box grows with what's typed, up to about six lines.
   useEffect(() => {
@@ -89,10 +84,10 @@ export function Landing({
         e.preventDefault();
         submit();
       }}
-      className="flex flex-col gap-2 rounded-[16px] border border-v-line-strong bg-white px-4 pb-3 pt-3.5 shadow-[0_1px_2px_rgba(20,22,26,.05),0_8px_24px_-12px_rgba(20,22,26,.12)] transition-[border-color,box-shadow] focus-within:border-v-accent focus-within:shadow-[0_0_0_4px_rgba(31,78,232,.10)] sm:px-5"
+      className="flex flex-col gap-2 rounded-[18px] border border-v-line-strong bg-white px-4 pb-3 pt-4 shadow-[0_1px_2px_rgba(20,22,26,.05),0_16px_40px_-20px_rgba(20,22,26,.22)] transition-[border-color,box-shadow] focus-within:border-v-accent focus-within:shadow-[0_0_0_4px_rgba(31,78,232,.10),0_16px_40px_-20px_rgba(20,22,26,.22)] sm:px-5"
     >
       <label htmlFor="describe" className="sr-only">
-        Describe your agent
+        Describe what the agent should do
       </label>
       <textarea
         id="describe"
@@ -107,44 +102,25 @@ export function Landing({
             submit();
           }
         }}
-        placeholder={SUGGESTIONS[hint]}
-        className="min-h-[60px] w-full resize-none bg-transparent text-[16.5px] leading-relaxed text-v-fg outline-none placeholder:text-v-faint"
+        placeholder="Describe what the agent should do"
+        className="min-h-[64px] w-full resize-none bg-transparent text-[17px] leading-relaxed text-v-fg outline-none placeholder:text-v-faint"
       />
       <div className="flex items-center justify-between gap-3 border-t border-v-line pt-2.5">
         <span className="text-[12.5px] text-v-muted">
-          {workspace ? "We match it to a package and ask only what's missing." : "We match it to a template and ask only what's missing."}
+          <kbd className="rounded-[4px] border border-v-line bg-v-bg px-1 font-sans text-[11px]">Enter</kbd> to build ·{" "}
+          <kbd className="rounded-[4px] border border-v-line bg-v-bg px-1 font-sans text-[11px]">Shift</kbd> +{" "}
+          <kbd className="rounded-[4px] border border-v-line bg-v-bg px-1 font-sans text-[11px]">Enter</kbd> for a new line
         </span>
         <button
           type="submit"
           disabled={!canSend}
-          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[10px] bg-v-accent px-4 text-[14px] font-semibold text-white transition-colors hover:bg-v-accent-deep disabled:bg-[#c8d2f5]"
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[10px] bg-v-accent px-4 text-[14px] font-semibold text-white transition-colors hover:bg-v-accent-deep disabled:bg-[#c8d2f5]"
         >
           {routing ? <Spinner /> : <ArrowUp className="size-4" strokeWidth={2.2} />}
           Build agent
         </button>
       </div>
     </form>
-  );
-
-  const suggestions = (
-    <div className="flex flex-col gap-2">
-      <span className="text-[12.5px] font-medium text-v-muted">Try one of these</span>
-      <div className="flex flex-wrap gap-2">
-        {SUGGESTIONS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => {
-              onDescription(s);
-              box.current?.focus();
-            }}
-            className="rounded-[8px] border border-v-line bg-white px-3 py-1.5 text-left text-[13px] text-v-muted-2 transition-colors hover:border-v-line-strong hover:text-v-fg"
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 
   const templateGrid = (
@@ -156,10 +132,10 @@ export function Landing({
             key={t.template_id}
             type="button"
             onClick={() => onTemplate(t.template_id)}
-            className="group flex flex-col items-start gap-3 rounded-[14px] border border-v-line bg-white p-5 text-left transition-[border-color,box-shadow] duration-150 hover:border-v-line-strong hover:shadow-[0_6px_20px_-12px_rgba(20,22,26,.25)]"
+            className="group flex flex-col items-start gap-3 rounded-[14px] border border-v-line bg-white p-5 text-left transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-v-line-strong hover:shadow-[0_10px_28px_-16px_rgba(20,22,26,.3)]"
           >
             <span className="flex w-full items-center justify-between">
-              <span className="flex size-9 items-center justify-center rounded-[10px] bg-v-pale text-v-accent">
+              <span className="flex size-9 items-center justify-center rounded-[10px] bg-v-pale text-v-accent transition-colors group-hover:bg-v-accent group-hover:text-white">
                 <Icon className="size-[18px]" strokeWidth={1.9} aria-hidden="true" />
               </span>
               <span className="font-mono text-[10px] font-semibold uppercase tracking-[.14em] text-v-muted">{t.job}</span>
@@ -175,7 +151,7 @@ export function Landing({
                   .slice(0, 3)
                   .join(" · ")}
               </span>
-              <ArrowRight className="size-4 shrink-0 text-v-muted transition-colors group-hover:text-v-accent" strokeWidth={2} />
+              <ArrowRight className="size-4 shrink-0 text-v-muted transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-v-accent" strokeWidth={2} />
             </span>
           </button>
         );
@@ -210,26 +186,48 @@ export function Landing({
   return (
     <div className="flex flex-1 flex-col">
       <section className="border-b border-v-line bg-white">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-7 px-4 pb-12 pt-14 sm:px-6 sm:pt-20">
-          <div className="flex flex-col items-center gap-3 text-center">
-            <h1 className="m-0 text-[36px] font-bold leading-[1.1] tracking-[-1px] text-balance sm:text-[48px] sm:tracking-[-1.4px]">
+        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-7 px-4 pb-12 pt-16 sm:px-6 sm:pt-24">
+          <div className="v-rise-in flex flex-col items-center gap-3 text-center">
+            <h1 className="m-0 text-[36px] font-bold leading-[1.08] tracking-[-1px] text-balance sm:text-[52px] sm:tracking-[-1.6px]">
               Welcome to VoicEra <span className="text-v-accent">Sandbox</span>
             </h1>
-            <p className="m-0 max-w-[52ch] text-[16px] leading-relaxed text-v-muted-2 sm:text-[17px]">
-              Talk to your own voice agent in under a minute. Describe what it should do, in any of 22+ Indian languages.
+            <p className="m-0 max-w-[48ch] text-[16px] leading-relaxed text-v-muted-2 sm:text-[18px]">
+              Talk to your own voice agent in under a minute. Describe what it should do.
             </p>
           </div>
-          {composer}
+          <div className="v-rise-in" style={{ animationDelay: "0.06s" }}>
+            {composer}
+          </div>
           {noticeBox}
-          {suggestions}
-          {allowance ? <TrialUsage allowance={allowance} /> : null}
+          {allowance ? (
+            <div className="v-rise-in" style={{ animationDelay: "0.12s" }}>
+              <TrialUsage allowance={allowance} />
+            </div>
+          ) : null}
         </div>
         <div className="border-t border-v-line bg-v-bg/60 py-4">
           <FixedStack />
         </div>
       </section>
 
-      <section className="mx-auto w-full max-w-6xl px-4 pb-20 pt-14 sm:px-6">
+      <section aria-label="How it works" className="mx-auto w-full max-w-6xl px-4 pt-14 sm:px-6">
+        <ol className="m-0 grid list-none grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-v-line bg-v-line p-0 md:grid-cols-3">
+          {HOW_IT_WORKS.map((s, i) => (
+            <li key={s.title} className="flex items-start gap-4 bg-white px-6 py-5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-v-pale text-v-accent">
+                <s.icon className="size-[18px]" strokeWidth={1.9} aria-hidden="true" />
+              </span>
+              <span className="flex flex-col gap-0.5">
+                <span className="text-[12px] font-semibold text-v-muted">Step {i + 1}</span>
+                <span className="text-[15.5px] font-semibold tracking-tight">{s.title}</span>
+                <span className="text-[13.5px] leading-relaxed text-v-muted-2">{s.body}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="mx-auto w-full max-w-6xl px-4 pt-16 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
             <span className="text-[13px] font-semibold text-v-accent">Or start from a template</span>
@@ -238,6 +236,43 @@ export function Landing({
           <p className="m-0 max-w-[40ch] text-[14px] text-v-muted-2">Pick one, answer four short questions, and take the test call.</p>
         </div>
         {templateGrid}
+      </section>
+
+      <section aria-label="The free sandbox" className="mx-auto w-full max-w-6xl px-4 pb-20 pt-16 sm:px-6">
+        <div className="grid grid-cols-1 overflow-hidden rounded-[18px] border border-v-line bg-white lg:grid-cols-[minmax(0,.9fr)_minmax(0,1.6fr)]">
+          <div className="flex flex-col justify-between gap-6 border-b border-v-line p-7 sm:p-8 lg:border-b-0 lg:border-r">
+            <div className="flex flex-col gap-2.5">
+              <span className="text-[13px] font-semibold text-v-accent">The free sandbox</span>
+              <h2 className="m-0 text-[24px] font-semibold leading-tight tracking-[-.4px]">Everything you need to build and test, free</h2>
+              <p className="m-0 text-[14.5px] leading-relaxed text-v-muted-2">
+                Sign up and every agent you build here moves into your own workspace, ready to test, give a number and run as a campaign.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href="/signup"
+                className="inline-flex items-center gap-2 rounded-[10px] bg-v-accent px-5 py-3 text-[14.5px] font-semibold text-white transition-colors hover:bg-v-accent-deep"
+              >
+                Sign up free
+                <ArrowRight className="size-4" strokeWidth={2.2} />
+              </Link>
+              <Link href="/signin" className="text-[14px] font-semibold text-v-accent hover:text-v-accent-deep">
+                Sign in to sandbox
+              </Link>
+            </div>
+          </div>
+          <ul className="m-0 grid list-none grid-cols-1 gap-px bg-v-line p-0 sm:grid-cols-2 lg:grid-cols-3">
+            {SANDBOX_FEATURES.map((f) => (
+              <li key={f.stat} className="flex flex-col gap-2 bg-white px-6 py-5">
+                <span className="flex size-9 items-center justify-center rounded-[10px] bg-v-pale text-v-accent">
+                  <f.icon className="size-[17px]" strokeWidth={2} aria-hidden="true" />
+                </span>
+                <span className="text-[19px] font-semibold tracking-tight tabular-nums">{f.stat}</span>
+                <span className="text-[13px] leading-snug text-v-muted-2">{f.note}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
       <SiteFooter />

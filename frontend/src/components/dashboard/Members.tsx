@@ -54,8 +54,7 @@ function roleLabel(role: string, roles: RoleInfo[]): string {
 }
 
 /** Roles the caller may hand out (same rule as the API): the Super admin can
- * give Admin, Campaign manager or Viewer (never Super admin itself); an Admin
- * only Campaign manager or Viewer. */
+ * give Admin or Viewer (never Super admin itself); an Admin only Viewer. */
 function grantableRoleIds(callerIsSuperAdmin: boolean): string[] {
   return ROLE_ORDER.filter((id) => id !== "super_admin" && (callerIsSuperAdmin || id !== "admin"));
 }
@@ -84,7 +83,7 @@ function roleAccess(member: MemberListItem, isSelf: boolean, caller: Caller): { 
 }
 
 /** Same rule as the API: the Super admin can remove anyone but themselves; an
- * Admin only Campaign managers and Viewers. */
+ * Admin only Viewers (and anyone still holding a retired role). */
 function canRemoveMember(member: MemberListItem, isSelf: boolean, caller: Caller): boolean {
   if (!caller.canManage || isSelf) return false;
   const target = effectiveRoleId(member.role);
@@ -629,7 +628,7 @@ export function Members({ onNotify }: { onNotify: (title: string, note: string) 
           {canManage
             ? callerIsSuperAdmin
               ? "Click someone's role to change it; it applies straight away."
-              : "Click someone's role to change it; it applies straight away. As an Admin you can give Campaign manager or Viewer; only the Super admin grants Admin."
+              : "Click someone's role to change it; it applies straight away. As an Admin you can give Viewer; only the Super admin grants Admin."
             : "Only the Super admin and Admins can change roles."}{" "}
           <Link href="/roles" className="font-medium text-v-accent hover:underline">
             See what each role can do

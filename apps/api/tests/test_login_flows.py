@@ -157,12 +157,12 @@ def test_invite_with_role_then_invitee_signs_in_with_that_role(client, secure_db
     owner = _login(client, "lead@adopter.example").json()["access_token"]
     r = client.post(
         "/api/v1/members/invite",
-        json={"email": "Field.Officer@Adopter.Example", "password": PASSWORD, "role": "campaign_manager"},
+        json={"email": "Field.Officer@Adopter.Example", "password": PASSWORD, "role": "member"},
         headers=_bearer(owner),
     )
     assert r.status_code == 201, r.text
     login = _login(client, "field.officer@adopter.example")
-    assert login.status_code == 200 and login.json()["role"] == "campaign_manager"
+    assert login.status_code == 200 and login.json()["role"] == "member"
 
 
 def test_invite_does_not_duplicate_a_mixed_case_account(client, secure_db):
@@ -173,7 +173,7 @@ def test_invite_does_not_duplicate_a_mixed_case_account(client, secure_db):
     rbac.invalidate_cache()
     r = client.post(
         "/api/v1/members/invite",
-        json={"email": "lead@adopter.example", "password": PASSWORD, "role": "campaign_manager"},
+        json={"email": "lead@adopter.example", "password": PASSWORD, "role": "member"},
         headers=_bearer(admin_b),
     )
     assert r.status_code == 201, r.text
@@ -220,9 +220,9 @@ def _token(invite_response) -> str:
 
 
 def test_join_via_invitation_creates_account_with_its_role(client, secure_db):
-    inv = _invite(client, "New.Member@Example.org", "campaign_manager")
+    inv = _invite(client, "New.Member@Example.org", "admin")
     assert inv.status_code == 201, inv.text
-    assert inv.json()["role_label"] == "Campaign manager" and "token_hash" not in inv.json()
+    assert inv.json()["role_label"] == "Admin" and "token_hash" not in inv.json()
     token = _token(inv)
     stored = secure_db["Invitations"].find_one({"email": "new.member@example.org"})
     assert stored["token_hash"] != token and token not in str(stored)
@@ -230,10 +230,10 @@ def test_join_via_invitation_creates_account_with_its_role(client, secure_db):
     assert lookup["org_name"] == "Adopter A" and lookup["email"] == "new.member@example.org"
     r = client.post("/api/v1/members/join", json={"email": "New.Member@Example.org", "password": PASSWORD, "invite_token": token})
     assert r.status_code == 201, r.text
-    assert r.json()["role"] == "campaign_manager" and r.json()["org_id"] == "orga01"
+    assert r.json()["role"] == "admin" and r.json()["org_id"] == "orga01"
     again = client.post("/api/v1/members/join", json={"email": "new.member@example.org", "password": PASSWORD, "invite_token": token})
     assert again.status_code == 400 and "isn't valid any more" in again.json()["detail"]
-    assert _login(client, "NEW.MEMBER@example.org").json()["role"] == "campaign_manager"
+    assert _login(client, "NEW.MEMBER@example.org").json()["role"] == "admin"
 
 
 def test_join_without_invitation_or_with_wrong_email_is_refused(client):

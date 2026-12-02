@@ -33,7 +33,7 @@ export function BrowserTriesUsed({
           <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-.5px]">You&apos;ve used today&apos;s {limit} browser test calls</h1>
           <p className="m-0 text-[15px] leading-relaxed text-v-muted-2">
             New ones are available in <span className="font-semibold text-v-fg">{label}</span>. Sign up free to keep building now: every agent
-            you built moves into your workspace, with 240 call minutes a day.
+            you built moves into your workspace, with 180 call minutes a day.
           </p>
         </div>
         <div className="flex flex-col gap-2 border-y border-v-line bg-v-bg/60 px-7 py-4">
