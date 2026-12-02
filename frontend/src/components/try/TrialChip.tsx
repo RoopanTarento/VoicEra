@@ -2,18 +2,29 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, Monitor, PhoneCall } from "lucide-react";
-import { TrialUsage } from "@/components/try/TrialUsage";
+import { ArrowRight, Monitor, Smartphone } from "lucide-react";
+import { untilLabel } from "@/components/try/TrialUsage";
 import type { TryAllowance } from "@/lib/api/try-agent";
 
-/** Signed out: the free trial as a small pill in the top bar ("4 · 1 left"),
- * so it is always in sight without taking room on the page. Clicking it opens
- * the full breakdown in a dropdown; a click outside or Escape closes it. */
+/** One small bar per free try: blue while it's still there, grey once used. */
+function Ticks({ left, limit, size = "sm" }: { left: number; limit: number; size?: "sm" | "md" }) {
+  const dims = size === "sm" ? "h-[10px] w-[5px] rounded-[1.5px]" : "h-[16px] w-[7px] rounded-[2px]";
+  return (
+    <span className={`flex items-center ${size === "sm" ? "gap-[2.5px]" : "gap-[3px]"}`} aria-hidden="true">
+      {Array.from({ length: limit }, (_, i) => (
+        <span key={i} className={`${dims} transition-colors duration-300 ${i < left ? "bg-v-accent" : "bg-v-line-strong/70"}`} />
+      ))}
+    </span>
+  );
+}
+
+/** Signed out: the free trial as a quiet pill in the top bar, one tick per try
+ * left, so it is always in sight without taking room on the page. Clicking it
+ * opens the breakdown in a dropdown; a click outside or Escape closes it. */
 export function TrialChip({ allowance }: { allowance: TryAllowance }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const { browser, phone } = allowance;
-  const out = browser.left <= 0 && phone.left <= 0;
 
   useEffect(() => {
     if (!open) return;
@@ -29,6 +40,25 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
     };
   }, [open]);
 
+  const rows = [
+    {
+      key: "browser",
+      icon: Monitor,
+      label: "Browser tests",
+      note: browser.left > 0 ? "Talk to your agent in this tab" : `More in ${untilLabel(browser.resets_at)}`,
+      left: browser.left,
+      limit: browser.limit,
+    },
+    {
+      key: "phone",
+      icon: Smartphone,
+      label: "Phone call",
+      note: phone.left > 0 ? "Your agent rings your mobile" : "Used. Sign up to keep calling",
+      left: phone.left,
+      limit: phone.limit,
+    },
+  ];
+
   return (
     <div ref={root} className="relative">
       <button
@@ -36,44 +66,68 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Free trial: ${browser.left} browser ${browser.left === 1 ? "test" : "tests"} and ${phone.left} phone ${phone.left === 1 ? "call" : "calls"} left`}
-        className={`inline-flex h-9 items-center gap-2 rounded-full border px-3 text-[12.5px] font-semibold tabular-nums transition-colors ${
-          open ? "border-v-accent bg-v-pale text-v-accent" : "border-v-line bg-white text-v-muted-2 hover:border-v-line-strong hover:text-v-fg"
+        aria-label={`Free trial: ${browser.left} of ${browser.limit} browser tests and ${phone.left} of ${phone.limit} phone call left`}
+        className={`inline-flex h-9 items-center gap-3 rounded-full border bg-white pl-3.5 pr-3 text-[13px] font-medium text-v-fg transition-[border-color,box-shadow] ${
+          open ? "border-v-fg/25 shadow-[0_0_0_3px_rgba(20,22,26,.05)]" : "border-v-line hover:border-v-line-strong"
         }`}
       >
-        <span className="relative flex size-1.5" aria-hidden="true">
-          <span className={`absolute inset-0 rounded-full ${out ? "bg-v-warning" : "bg-v-success animate-v-pulse motion-reduce:animate-none"}`} />
-          <span className={`relative size-1.5 rounded-full ${out ? "bg-v-warning" : "bg-v-success"}`} />
+        <span className="hidden sm:inline">Free trial</span>
+        <span className="hidden h-4 w-px bg-v-line sm:block" aria-hidden="true" />
+        <span className="flex items-center gap-1.5">
+          <Monitor className="size-[13px] text-v-muted" strokeWidth={2} aria-hidden="true" />
+          <Ticks left={browser.left} limit={browser.limit} />
         </span>
-        <span className="flex items-center gap-1" title="Browser tests left">
-          <Monitor className="size-3.5" strokeWidth={2} aria-hidden="true" />
-          {browser.left}
+        <span className="flex items-center gap-1.5">
+          <Smartphone className="size-[13px] text-v-muted" strokeWidth={2} aria-hidden="true" />
+          <Ticks left={phone.left} limit={phone.limit} />
         </span>
-        <span className="text-v-line-strong" aria-hidden="true">
-          ·
-        </span>
-        <span className="flex items-center gap-1" title="Phone calls left">
-          <PhoneCall className="size-3.5" strokeWidth={2} aria-hidden="true" />
-          {phone.left}
-        </span>
-        <span className="hidden sm:inline">left</span>
-        <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={2.2} aria-hidden="true" />
       </button>
 
       {open ? (
         <div
           role="dialog"
           aria-label="Your free trial"
-          className="v-rise-in fixed inset-x-4 top-[72px] z-40 overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[360px] rounded-[16px] border border-v-line bg-white shadow-[0_20px_48px_-20px_rgba(20,22,26,.35)]"
+          className="v-rise-in fixed inset-x-4 top-[72px] z-40 overflow-hidden rounded-[14px] border border-v-line bg-white shadow-[0_1px_2px_rgba(20,22,26,.04),0_24px_56px_-24px_rgba(20,22,26,.4)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[330px]"
         >
-          <TrialUsage allowance={allowance} stacked />
-          <Link
-            href="/signup"
-            className="flex items-center justify-between gap-3 border-t border-v-line bg-v-pale/60 px-5 py-3 text-[13px] font-semibold text-v-accent transition-colors hover:bg-v-pale"
-          >
-            Sign up for 180 call minutes a day
-            <ArrowRight className="size-3.5" strokeWidth={2.2} />
-          </Link>
+          <div className="px-5 pb-1 pt-4">
+            <p className="m-0 text-[14px] font-semibold text-v-fg">Your free trial</p>
+            <p className="m-0 mt-0.5 text-[12.5px] leading-snug text-v-muted">No account needed. Each test builds a fresh agent.</p>
+          </div>
+
+          <ul className="m-0 list-none px-2 py-2">
+            {rows.map((r) => (
+              <li key={r.key} className="flex items-center gap-3 rounded-[10px] px-3 py-2.5">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-v-soft text-v-muted-2">
+                  <r.icon className="size-4" strokeWidth={1.9} aria-hidden="true" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-[13.5px] font-medium text-v-fg">{r.label}</span>
+                  <span className={`truncate text-[12px] ${r.left > 0 ? "text-v-muted" : "text-v-warning-deep"}`}>{r.note}</span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <Ticks left={r.left} limit={r.limit} size="md" />
+                  <span className="text-[11.5px] tabular-nums text-v-muted">
+                    {r.left} of {r.limit} left
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="border-t border-v-line p-3">
+            <Link
+              href="/signup"
+              className="group flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-v-soft"
+            >
+              <span className="flex flex-col">
+                <span className="text-[13.5px] font-semibold text-v-fg">Sign up free</span>
+                <span className="text-[12px] text-v-muted">180 call minutes a day, your agents kept</span>
+              </span>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-v-accent text-white transition-transform group-hover:translate-x-0.5">
+                <ArrowRight className="size-4" strokeWidth={2.2} />
+              </span>
+            </Link>
+          </div>
         </div>
       ) : null}
     </div>
