@@ -8,6 +8,7 @@ import {
   EyeOff,
   Mic,
   Phone,
+  PhoneCall,
   Plug,
   Plus,
   Save,
@@ -23,6 +24,10 @@ import { ProviderTypeBadge } from "@/components/ui/ProviderTypeBadge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Dialog, DialogHeader } from "@/components/ui/Dialog";
 import { usePermissions } from "@/components/PermissionsProvider";
+import { CallbackModal } from "@/components/dashboard/CallbackRequest";
+import { FIXED_STACK } from "@/components/try/FixedStack";
+import { getSandboxLimits } from "@/lib/api/sandbox";
+import { myCallbackRequests, type CallbackKind } from "@/lib/api/callbacks";
 import {
   deleteProviderAuth,
   getAuthCatalog,
@@ -32,6 +37,17 @@ import {
 } from "@/lib/api-client";
 import type { AuthCatalog, AuthProviderCatalog, CatalogPairField } from "@/lib/catalog-types";
 import { AUTH_KIND_ORDER, formatProviderTypeLabel, humanizeFieldKey, secretFieldNames } from "@/lib/catalog-utils";
+
+/** On the sandbox these come with every workspace (Plivo for phone tests). */
+const SANDBOX_PROVIDED = new Set<string>([...FIXED_STACK.map((s) => s.providerId), "plivo"]);
+
+function callbackKind(entry: AuthProviderCatalog): CallbackKind {
+  const kinds = entry.kinds ?? [];
+  if (kinds.includes("telephony")) return "telephony";
+  if (kinds.includes("llm")) return "llm";
+  if (kinds.includes("tts")) return "tts";
+  return "asr";
+}
 
 const KIND_META: Record<
   string,
@@ -512,13 +528,28 @@ export function Integrations({
   const [saving, setSaving] = useState(false);
   // Connecting, changing and disconnecting providers: integrations:write.
   const canEdit = usePermissions().can("integrations:write");
+  // The sandbox runs on a fixed stack: other providers get "Request a callback" instead of Connect.
+  const [sandbox, setSandbox] = useState(false);
+  const [requested, setRequested] = useState<Set<string>>(new Set());
+  const [callbackFor, setCallbackFor] = useState<ProviderEntry | null>(null);
 
   const load = useCallback(async () => {
     setLoadError("");
     try {
-      const [cat, cfg] = await Promise.all([getAuthCatalog(), listConfiguredProviders()]);
+      const [cat, cfg, limits] = await Promise.all([
+        getAuthCatalog(),
+        listConfiguredProviders(),
+        getSandboxLimits().catch(() => null),
+      ]);
       setCatalog(cat);
       setConfigured(cfg);
+      const onSandbox = Boolean(limits?.enabled);
+      setSandbox(onSandbox);
+      if (onSandbox) {
+        myCallbackRequests()
+          .then((mine) => setRequested(new Set(mine.filter((r) => r.status !== "closed").map((r) => r.provider_id))))
+          .catch(() => {});
+      }
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not load integrations.");
     } finally {
@@ -647,9 +678,33 @@ export function Integrations({
       <div className="flex flex-col gap-1.5 border-b border-v-line pb-6">
         <h1 className="text-3xl font-semibold tracking-tight">Integrations</h1>
         <p className="max-w-2xl text-sm font-light leading-relaxed text-v-muted">
-          Connect API providers to enable speech recognition, voice synthesis, and language models.
+          {sandbox
+            ? "Your sandbox runs on one fixed stack, ready to use. Want another provider? Request a callback and the VoicEra team will get in touch."
+            : "Connect API providers to enable speech recognition, voice synthesis, and language models."}
         </p>
       </div>
+
+      {sandbox ? (
+        <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(140deg,#14121a_0%,#172a7a_55%,#1f4ee8_100%)] p-6 text-white sm:p-7">
+          <span aria-hidden="true" className="v-dotgrid-light pointer-events-none absolute inset-0" />
+          <div className="relative flex flex-col gap-4">
+            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[.16em] text-[#93b4ff]">Provided by your sandbox</span>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[...FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })), { key: "plivo", kind: "Phone", name: "Plivo", role: "Calls" }].map((p) => (
+                <div key={p.key} className="flex flex-col gap-1 rounded-[16px] border border-white/12 bg-white/[.06] px-4 py-3">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[.14em] text-white/55">
+                    {p.role} · {p.kind}
+                  </span>
+                  <span className="flex items-center gap-2 text-[15px] font-semibold">
+                    <Check className="size-4 text-[#34d399]" strokeWidth={2.4} />
+                    {p.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {loadError ? (
         <div className="rounded-v-md border border-v-danger-line bg-v-danger-pale px-4 py-3 text-sm text-v-danger">
@@ -792,7 +847,21 @@ export function Integrations({
                             </div>
                           </div>
                         </div>
-                        {canEdit ? (
+                        {sandbox && !connected ? (
+                          SANDBOX_PROVIDED.has(entry.providerId) ? (
+                            <span className="text-[12.5px] font-semibold text-[#047857]">Provided by sandbox</span>
+                          ) : requested.has(entry.providerId) ? (
+                            <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-v-muted-2">
+                              <Check className="size-3.5" strokeWidth={2.2} />
+                              Callback requested
+                            </span>
+                          ) : (
+                            <Button variant="ghost" size="sm" onClick={() => setCallbackFor(entry)}>
+                              <PhoneCall className="size-3.5" strokeWidth={1.75} />
+                              Request a callback
+                            </Button>
+                          )
+                        ) : canEdit ? (
                           <Button variant="ghost" size="sm" onClick={() => setSelected(entry)}>
                             {connected ? (
                               <>
@@ -877,13 +946,31 @@ export function Integrations({
                     <button
                       key={entry.providerId}
                       type="button"
-                      onClick={() => setSelected(entry)}
-                      disabled={!canEdit}
+                      onClick={() =>
+                        sandbox
+                          ? !SANDBOX_PROVIDED.has(entry.providerId) && !requested.has(entry.providerId) && setCallbackFor(entry)
+                          : setSelected(entry)
+                      }
+                      disabled={sandbox ? SANDBOX_PROVIDED.has(entry.providerId) || requested.has(entry.providerId) : !canEdit}
                       className="group flex cursor-pointer flex-col gap-2 rounded-v-md border border-v-line bg-white p-4 text-left transition-shadow hover:shadow-[0_4px_16px_rgba(11,11,12,0.08)] disabled:cursor-default disabled:hover:shadow-none"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-medium text-v-fg">{name}</span>
-                        {canEdit ? (
+                        {sandbox ? (
+                          SANDBOX_PROVIDED.has(entry.providerId) ? (
+                            <span className="rounded-full bg-[#e9fbf3] px-2.5 py-1 text-xs font-semibold text-[#047857]">Provided</span>
+                          ) : requested.has(entry.providerId) ? (
+                            <span className="flex items-center gap-1 rounded-full bg-v-pale px-2.5 py-1 text-xs font-semibold text-v-muted-2">
+                              <Check className="size-3.5" strokeWidth={2.2} />
+                              Requested
+                            </span>
+                          ) : (
+                            <span className="flex items-center gap-1 rounded-full border border-v-accent/30 bg-v-pale px-2.5 py-1 text-xs font-semibold text-v-accent">
+                              <PhoneCall className="size-3.5" strokeWidth={1.75} />
+                              Request a callback
+                            </span>
+                          )
+                        ) : canEdit ? (
                           <span className="flex items-center gap-1 rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-v-muted opacity-0 transition-opacity group-hover:opacity-100">
                             <Plus className="size-3.5" strokeWidth={1.75} />
                             Connect
@@ -926,6 +1013,16 @@ export function Integrations({
           </section>
         </>
       )}
+
+      {callbackFor ? (
+        <CallbackModal
+          providerId={callbackFor.providerId}
+          providerName={callbackFor.catalog.name ?? callbackFor.providerId}
+          kind={callbackKind(callbackFor.catalog)}
+          onDone={() => setRequested((r) => new Set(r).add(callbackFor.providerId))}
+          onClose={() => setCallbackFor(null)}
+        />
+      ) : null}
 
       {selected && canEdit ? (
         <ConnectModal

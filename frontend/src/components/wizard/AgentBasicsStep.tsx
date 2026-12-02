@@ -21,7 +21,9 @@ interface AgentBasicsStepProps {
 export function AgentBasicsStep({ form, onChange, onOpenLibrary, onNotify }: AgentBasicsStepProps) {
   return (
     <div className="flex flex-col gap-8 animate-v-rise">
-      <UseCaseRow form={form} onChange={onChange} onNotify={onNotify} />
+      {/* The scheme use-case row only for agents that already have one (made by
+          the retired scheme-discovery flow); new agents start generic. */}
+      {form.useCase ? <UseCaseRow form={form} onChange={onChange} onNotify={onNotify} /> : null}
       <NameStep form={form} onChange={onChange} />
       <div className="border-t border-v-line" />
       <PromptKnowledgeStep form={form} onChange={onChange} onOpenLibrary={onOpenLibrary} onNotify={onNotify} />

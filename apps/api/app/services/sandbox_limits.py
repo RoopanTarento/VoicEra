@@ -5,11 +5,20 @@ the checks that hold it to that.
   sign-up as a keyed hash (``signup_ip_hash`` on the organisation), never as
   the address itself.
 * Agents: no limit.
-* Test minutes: SANDBOX_TEST_MINUTES_PER_DAY per organisation. The day starts
-  at midnight India time (SANDBOX_DAY_UTC_OFFSET_MINUTES). Checked before a
-  call starts; a call already running is never cut off.
-* Concurrency: DEFAULT_ORG_CONCURRENCY_LIMIT simultaneous calls (the campaign
+* Test minutes: SANDBOX_TEST_MINUTES_PER_DAY per organisation, every call
+  type. The day starts at midnight India time (SANDBOX_DAY_UTC_OFFSET_MINUTES).
+  Checked before a call starts; a call already running isn't cut off by it.
+* Phone minutes: SANDBOX_PHONE_MINUTES_PER_DAY of telephony calls per
+  organisation (workspace phone tests count through ``billed_org_id``). Checked
+  before every phone call the organisation places; a campaign that runs out
+  pauses (``paused_reason: sandbox_daily_limit``) instead of failing contacts.
+* Call length: SANDBOX_MAX_CALL_SECONDS. The voice runtime ends a call at the
+  agent's ``behaviour.call_timeout_seconds``; the agent config the runtime
+  fetches is clamped to this (:func:`clamp_call_seconds`).
+* Concurrency: SANDBOX_CONCURRENT_CALLS simultaneous calls (the campaign
   dispatcher holds slots; browser and single outbound calls are checked here).
+* Campaigns: SANDBOX_CAMPAIGN_MAX_ROWS numbers each, SANDBOX_ACTIVE_CAMPAIGNS
+  running at once.
 * Knowledge base: text-based English PDFs up to KB_MAX_UPLOAD_BYTES each.
 * Contact lists: CAMPAIGN_MAX_CSV_BYTES per file.
 
@@ -45,9 +54,14 @@ _PDF_PAGES_CHECKED = 8
 
 
 class SandboxLimitError(Exception):
-    def __init__(self, message: str, status_code: int = 429) -> None:
+    def __init__(self, message: str, status_code: int = 429, code: str = "sandbox_limit") -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.code = code
+
+
+# Limits that last until the sandbox day ends (a campaign pauses on these).
+DAILY_LIMITS = ("test_minutes", "phone_minutes")
 
 
 def enabled() -> bool:
@@ -151,6 +165,30 @@ def usage_seconds_today(org_id: str, now: datetime | None = None) -> float:
     return total
 
 
+def phone_seconds_today(org_id: str, now: datetime | None = None) -> float:
+    """Telephony call seconds today (every call type except browser calls)."""
+    now = now or _now()
+    since = day_start(now)
+    total = 0.0
+    for doc in get_database()[CALLS].find(
+        {**_org_calls(org_id), "call_type": {"$ne": "web"}, "start_time_utc": {"$gte": since.isoformat()}},
+        {"duration": 1, "start_time_utc": 1, "end_time_utc": 1, "status": 1, "_id": 0},
+    ):
+        duration = doc.get("duration")
+        if isinstance(duration, (int, float)) and duration > 0:
+            total += float(duration)
+        elif _is_open(doc, now):
+            started = _parse(doc.get("start_time_utc"))
+            if started:
+                total += max(0.0, (now - started).total_seconds())
+    return total
+
+
+def concurrency_limit() -> int:
+    """Simultaneous calls per organisation: the sandbox's while its limits are on."""
+    return int(settings.SANDBOX_CONCURRENT_CALLS if enabled() else settings.DEFAULT_ORG_CONCURRENCY_LIMIT)
+
+
 def active_calls(org_id: str, now: datetime | None = None) -> int:
     now = now or _now()
     since = (now - STALE_CALL).isoformat()
@@ -171,10 +209,9 @@ def _exempt(org_id: str) -> bool:
     return org_id == PREVIEW_ORG_ID
 
 
-def check_call_start(org_id: str, *, concurrency: bool = True) -> None:
-    """Refuse a new call when the organisation used today's minutes or has the
-    maximum number of calls running. Campaigns pass ``concurrency=False``: their
-    dispatcher already holds a concurrency slot for the call."""
+def check_daily_minutes(org_id: str, *, phone: bool = False) -> None:
+    """Refuse when the organisation used today's call minutes (and, for a phone
+    call, today's phone minutes)."""
     if not enabled() or not org_id or _exempt(org_id):
         return
     minutes = settings.SANDBOX_TEST_MINUTES_PER_DAY
@@ -182,12 +219,103 @@ def check_call_start(org_id: str, *, concurrency: bool = True) -> None:
         raise SandboxLimitError(
             f"Your organisation has used today's {minutes} test minutes. They reset at midnight India time.",
             status_code=429,
+            code="test_minutes",
         )
-    most = settings.DEFAULT_ORG_CONCURRENCY_LIMIT
+    phone_minutes = settings.SANDBOX_PHONE_MINUTES_PER_DAY
+    if phone and phone_minutes > 0 and phone_seconds_today(org_id) >= phone_minutes * 60:
+        raise SandboxLimitError(
+            f"Your organisation has used today's {phone_minutes} phone minutes. They reset at midnight India time.",
+            status_code=429,
+            code="phone_minutes",
+        )
+
+
+def check_call_start(org_id: str, *, concurrency: bool = True, phone: bool = False) -> None:
+    """Refuse a new call when the organisation used today's minutes (phone
+    calls: also today's phone minutes) or has the maximum number of calls
+    running. Campaigns pass ``concurrency=False``: their dispatcher already
+    holds a concurrency slot for the call."""
+    if not enabled() or not org_id or _exempt(org_id):
+        return
+    check_daily_minutes(org_id, phone=phone)
+    most = concurrency_limit()
     if concurrency and most > 0 and active_calls(org_id) >= most:
         raise SandboxLimitError(
             f"{most} calls are already running in your organisation, the most at once. Try again when one ends.",
             status_code=429,
+            code="concurrency",
+        )
+
+
+# --- call length -----------------------------------------------------------------------
+
+
+def max_call_seconds() -> int | None:
+    """The longest a sandbox call may run, or None when there's no cap."""
+    if not enabled() or settings.SANDBOX_MAX_CALL_SECONDS <= 0:
+        return None
+    return int(settings.SANDBOX_MAX_CALL_SECONDS)
+
+
+def clamp_call_seconds(agent: dict[str, Any]) -> dict[str, Any]:
+    """The agent as the voice runtime should run it: ``call_timeout_seconds``
+    no longer than the sandbox cap (the runtime ends the call there)."""
+    cap = max_call_seconds()
+    if cap is None or not isinstance(agent, dict):
+        return agent
+    config = dict(agent.get("config") or {})
+    behaviour = dict(config.get("behaviour") or {})
+    current = behaviour.get("call_timeout_seconds")
+    if not isinstance(current, (int, float)) or current <= 0 or current > cap:
+        behaviour["call_timeout_seconds"] = cap
+    # Tells the runtime to end the call there (it doesn't for unmarked agents).
+    behaviour["enforce_call_timeout"] = True
+    config["behaviour"] = behaviour
+    return {**agent, "config": config}
+
+
+# --- campaigns ---------------------------------------------------------------------------
+
+CAMPAIGNS = "Campaigns"
+# A campaign holds the organisation's one campaign while it runs, syncs, or
+# waits out the day after the sandbox paused it (a campaign the user paused doesn't).
+_ACTIVE_STATES = ("running", "syncing")
+LIMIT_PAUSE_REASON = "sandbox_daily_limit"
+
+
+def check_campaign_rows(name: str, count: int) -> None:
+    most = settings.SANDBOX_CAMPAIGN_MAX_ROWS
+    if enabled() and most > 0 and count > most:
+        raise SandboxLimitError(
+            f"{name} has {count} numbers. Sandbox campaigns can call up to {most}.", status_code=400, code="campaign_rows"
+        )
+
+
+def _active_campaign_query(org_id: str) -> dict[str, Any]:
+    return {
+        "org_id": org_id,
+        "$or": [{"state": {"$in": list(_ACTIVE_STATES)}}, {"state": "paused", "paused_reason": LIMIT_PAUSE_REASON}],
+    }
+
+
+def active_campaigns(org_id: str, exclude: str | None = None) -> int:
+    query = _active_campaign_query(org_id)
+    if exclude:
+        query["campaign_id"] = {"$ne": exclude}
+    return get_database()[CAMPAIGNS].count_documents(query)
+
+
+def check_campaign_start(org_id: str, campaign_id: str) -> None:
+    """Refuse starting (or resuming) a campaign while another one holds the slot."""
+    most = settings.SANDBOX_ACTIVE_CAMPAIGNS
+    if not enabled() or most <= 0 or not org_id:
+        return
+    if active_campaigns(org_id, exclude=campaign_id) >= most:
+        raise SandboxLimitError(
+            "One campaign can run at a time in the sandbox." if most == 1
+            else f"{most} campaigns can run at a time in the sandbox.",
+            status_code=409,
+            code="active_campaigns",
         )
 
 
@@ -236,19 +364,32 @@ def summary(org_id: str, ip: str | None) -> dict[str, Any]:
     """Every limit, with this organisation's (and this network's) use where it has one."""
     now = _now()
     start = day_start(now)
+    resets_at = (start + timedelta(days=1)).isoformat()
     used_seconds = usage_seconds_today(org_id, now) if org_id else 0.0
+    phone_seconds = phone_seconds_today(org_id, now) if org_id else 0.0
     agents = get_database()["Agents"].count_documents({"org_id": org_id, "archived": {"$ne": True}}) if org_id else 0
-    minutes = settings.SANDBOX_TEST_MINUTES_PER_DAY
+    running = active_campaigns(org_id) if org_id else 0
     return {
         "enabled": enabled(),
         "organisations": {"limit": settings.SANDBOX_ORGS_PER_IP, "used": orgs_from_ip(ip)},
         "agents": {"limit": None, "used": agents},
         "test_minutes": {
-            "limit": minutes,
+            "limit": settings.SANDBOX_TEST_MINUTES_PER_DAY,
             "used": round(used_seconds / 60, 1),
-            "resets_at": (start + timedelta(days=1)).isoformat(),
+            "resets_at": resets_at,
         },
-        "concurrency": {"limit": settings.DEFAULT_ORG_CONCURRENCY_LIMIT, "used": active_calls(org_id, now) if org_id else 0},
+        "phone_minutes": {
+            "limit": settings.SANDBOX_PHONE_MINUTES_PER_DAY,
+            "used": round(phone_seconds / 60, 1),
+            "resets_at": resets_at,
+        },
+        "concurrency": {"limit": concurrency_limit(), "used": active_calls(org_id, now) if org_id else 0},
+        "campaigns": {
+            "running": running,
+            "limit": settings.SANDBOX_ACTIVE_CAMPAIGNS,
+            "max_numbers": settings.SANDBOX_CAMPAIGN_MAX_ROWS,
+        },
+        "call_max_seconds": settings.SANDBOX_MAX_CALL_SECONDS,
         "languages": LANGUAGES_LABEL,
         "knowledge_base": {"documents": None, "max_mb": _mb(settings.KB_MAX_UPLOAD_BYTES), "format": "PDF", "language": "English"},
         "contact_lists": {"max_mb": _mb(contact_list_max_bytes()), "formats": [".csv", ".xlsx"]},

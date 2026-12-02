@@ -178,7 +178,17 @@ export interface TryPrepared {
   max_call_seconds: number;
   stack: TryStack;
   opening: string;
+  /** Signed out: the visitor's free tries after this one (null when signed in). */
+  allowance?: TryAllowance | null;
 }
+
+/** What a signed-out visitor has left on the public builder (the server enforces it). */
+export interface TryAllowance {
+  browser: { limit: number; used: number; left: number; resets_at: string | null };
+  phone: { limit: number; used: number; left: number; retries_left: number };
+}
+
+export type TryDelivery = "browser" | "phone";
 
 export interface CallRecordField {
   key: string;
@@ -208,11 +218,54 @@ export interface CallRef {
   call_id: string;
 }
 
+// A random id for this browser, so the free tries (and the agents built with
+// them) belong to this visitor and not to everyone on the same network.
+const VISITOR_KEY = "voicera.visitor";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+function newUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function visitorId(): string {
+  try {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!id || !UUID.test(id)) {
+      id = newUuid();
+      localStorage.setItem(VISITOR_KEY, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+function visitorHeaders(): Record<string, string> {
+  const id = typeof window === "undefined" ? "" : visitorId();
+  return id ? { "X-Try-Visitor": id } : {};
+}
+
 const post = <T,>(path: string, body: unknown, auth = false) =>
-  apiFetch<T>(path, { method: "POST", body: JSON.stringify(body) }, auth);
+  apiFetch<T>(path, { method: "POST", body: JSON.stringify(body), headers: visitorHeaders() }, auth);
 
 export function getTryCatalogue(): Promise<TryCatalogue> {
-  return apiFetch<TryCatalogue>("/try/catalogue", {}, false);
+  return apiFetch<TryCatalogue>("/try/catalogue", { headers: visitorHeaders() }, false);
+}
+
+/** Signed out: the visitor's free browser tries and phone call. */
+export function getTryAllowance(): Promise<TryAllowance> {
+  return apiFetch<TryAllowance>("/try/allowance", { headers: visitorHeaders() }, false);
+}
+
+/** Signed in: move every agent this browser built before signing in into Agents. */
+export function claimVisitorAgents(): Promise<{ saved: { agent_id: string; name: string }[]; failed: number }> {
+  return post<{ saved: { agent_id: string; name: string }[]; failed: number }>("/try/claim", {}, true);
 }
 
 export function getDemoSources(templateId: string, sectorId: string, topic = ""): Promise<DemoSources> {
@@ -238,8 +291,17 @@ export function buildTryAgent(answers: DemoAnswers): Promise<TryAgent> {
   return post<TryAgent>("/try/agent", { answers });
 }
 
-export function prepareTryCall(answers: DemoAnswers, greeting: string | null): Promise<TryPrepared> {
-  return post<TryPrepared>("/try/prepare", { answers, greeting });
+/** A callable preview agent. Signed out, a browser agent uses one of the
+ * visitor's free tries; ``signedIn`` sends the session so it doesn't. */
+export function prepareTryCall(
+  answers: DemoAnswers,
+  greeting: string | null,
+  delivery: TryDelivery = "browser",
+  signedIn = false,
+  /** The same agent with a new greeting: it doesn't use another try. */
+  replaces: { agent_id: string; preview_token: string } | null = null,
+): Promise<TryPrepared> {
+  return post<TryPrepared>("/try/prepare", { answers, greeting, delivery, ...(replaces ? { replaces } : {}) }, signedIn);
 }
 
 export function registerTryCall(agentId: string, previewToken: string): Promise<{ call_id: string }> {
@@ -277,6 +339,11 @@ export interface PhoneCallStatus {
   answered: boolean;
   ended: boolean;
   seconds: number | null;
+  /** Signed out: the call was answered, so the free phone call is now used. */
+  counted?: boolean;
+  allowance?: TryAllowance | null;
+  /** Once the call has ended: what was said. */
+  transcript?: { role: "agent" | "user"; text: string }[];
 }
 
 /** Call the visitor's phone with their preview agent. Signed in (``workspace``),

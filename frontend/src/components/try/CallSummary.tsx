@@ -23,26 +23,26 @@ export function CallSummary({
   callRef,
   language,
   languageName,
-  onCallAgain,
-  onAnotherLanguage,
+  actions,
   onSignIn,
   launch,
-  callAgainLabel = "Call again",
+  phone = false,
 }: {
   call: EndedCall;
   callRef: CallRef;
   language: string;
   languageName: string;
-  onCallAgain: () => void;
-  onAnotherLanguage: () => void;
+  /** Under the transcript: Try again (and whatever else the builder offers). */
+  actions: React.ReactNode;
   onSignIn: () => void;
   /** Replaces the "Sign up to launch" panel (the sandbox's Package Builder saves instead). */
   launch?: React.ReactNode;
-  callAgainLabel?: string;
+  /** A phone test call: its transcript comes from the call log, shown open. */
+  phone?: boolean;
 }) {
   const [summary, setSummary] = useState<TryCallSummary | null>(null);
   const [summaryError, setSummaryError] = useState(false);
-  const [showTranscript, setShowTranscript] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(phone);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +103,12 @@ export function CallSummary({
             {showTranscript ? "Hide transcript" : "See full transcript"}
           </button>
         ) : null}
-        {showTranscript ? (
+        {phone && !call.transcript.length ? (
+          <p className="m-0 mt-5 rounded-v-xl border border-dashed border-v-line bg-white px-5 py-4 text-[14px] text-v-muted-2">
+            No transcript for this call: nothing was said that the agent could write down.
+          </p>
+        ) : null}
+        {showTranscript && call.transcript.length ? (
           <ol className="m-0 mt-4 flex list-none flex-col gap-3 rounded-v-xl border border-v-line bg-white p-5">
             {call.transcript.map((l) => (
               <li key={l.key} className="flex flex-col gap-0.5">
@@ -117,19 +122,14 @@ export function CallSummary({
           </ol>
         ) : null}
         <p className="m-0 mt-4 text-[13px] text-v-muted">
-          {call.transcript.length
-            ? "Nothing from this call is kept: no audio is stored, and this transcript goes when you leave."
-            : "Nothing from this call is kept: no audio and no transcript are stored."}
+          {phone
+            ? "No audio from this call is kept. The transcript is deleted with this test agent."
+            : call.transcript.length
+              ? "Nothing from this call is kept: no audio is stored, and this transcript goes when you leave."
+              : "Nothing from this call is kept: no audio and no transcript are stored."}
         </p>
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Button variant="outline" onClick={onCallAgain}>
-            {callAgainLabel}
-          </Button>
-          <Button variant="pill-link" onClick={onAnotherLanguage}>
-            Try another language
-          </Button>
-        </div>
+        <div className="mt-6">{actions}</div>
       </div>
 
       {launch ?? (
@@ -148,7 +148,7 @@ export function CallSummary({
           Sign up to launch
         </Button>
         <Link href="/signin" className="text-center text-[14px] text-v-blue-soft underline underline-offset-4 hover:text-white">
-          Already have an account? Sign in
+          Already have an account? Sign in to sandbox
         </Link>
       </aside>
       )}

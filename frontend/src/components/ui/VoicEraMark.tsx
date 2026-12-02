@@ -1,8 +1,17 @@
 /**
  * Brand mark used on the sign-in hero and app sidebar.
- * Shared asset: /public/voicera-logo.png
+ * Shared asset: /public/voicera-logo.png. ``white`` is the one-colour mark for
+ * dark surfaces (as on sandbox.voicera.world).
  */
-export function LogoMark({ size = 42, className = "" }: { size?: number; className?: string }) {
+export function LogoMark({
+  size = 42,
+  className = "",
+  white = false,
+}: {
+  size?: number;
+  className?: string;
+  white?: boolean;
+}) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- static public brand asset
     <img
@@ -10,9 +19,24 @@ export function LogoMark({ size = 42, className = "" }: { size?: number; classNa
       alt="VoicEra"
       width={size}
       height={size}
-      className={`shrink-0 object-contain ${className}`.trim()}
+      className={`shrink-0 object-contain ${white ? "brightness-0 invert" : ""} ${className}`.trim()}
       draggable={false}
     />
+  );
+}
+
+/** "An initiative of AI4Inclusion", for dark surfaces only (the logo is white). */
+export function Ai4iInitiative({ className = "" }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-3 ${className}`.trim()}>
+      <span className="text-[12px] font-light leading-tight text-white/70">
+        An
+        <br />
+        initiative of
+      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element -- static public brand asset */}
+      <img src="/ai4i-logo-white.png" alt="AI4Inclusion" className="h-10 w-auto shrink-0" draggable={false} />
+    </span>
   );
 }
 

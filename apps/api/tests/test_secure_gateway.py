@@ -214,7 +214,12 @@ async def test_gateway_cannot_dial_deleted_or_foreign_contacts(stack):
 
 
 @pytest.mark.asyncio
-async def test_bulk_campaign_of_100_synthetic_contacts(stack):
+async def test_bulk_campaign_of_100_synthetic_contacts(stack, monkeypatch):
+    # 93 calls is far past a sandbox campaign (10 numbers, 60 phone minutes a day):
+    # this exercises the vault and gateway at scale, so the sandbox limits are off.
+    from app.services import sandbox_limits
+
+    monkeypatch.setattr(sandbox_limits.settings, "SANDBOX_LIMITS_ENABLED", False)
     db = stack["db"]
     upload = contact_ingest.upload(
         ORG,

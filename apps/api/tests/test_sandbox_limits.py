@@ -118,14 +118,14 @@ def test_calls_stop_once_todays_minutes_are_used(client, secure_db, monkeypatch)
     assert refused.value.status_code == 429 and "250 test minutes" in refused.value.message
 
 
-def test_at_most_ten_calls_at_once_except_for_campaign_slots(client, secure_db, monkeypatch):
-    monkeypatch.setattr(settings, "DEFAULT_ORG_CONCURRENCY_LIMIT", 10)
+def test_at_most_five_calls_at_once_except_for_campaign_slots(client, secure_db, monkeypatch):
+    monkeypatch.setattr(settings, "DEFAULT_ORG_CONCURRENCY_LIMIT", 10)  # not used while sandbox limits are on
     now = datetime.now(timezone.utc)
-    for _ in range(10):
+    for _ in range(5):
         _call(secure_db, "sb03", start=now - timedelta(minutes=1), seconds=None, ended=False)
     _call(secure_db, "sb03", start=now - timedelta(hours=5), seconds=None, ended=False)  # stale: ignored
-    assert sandbox_limits.active_calls("sb03") == 10
-    with pytest.raises(sandbox_limits.SandboxLimitError, match="10 calls are already running"):
+    assert sandbox_limits.active_calls("sb03") == 5
+    with pytest.raises(sandbox_limits.SandboxLimitError, match="5 calls are already running"):
         sandbox_limits.check_call_start("sb03")
     sandbox_limits.check_call_start("sb03", concurrency=False)  # the campaign dispatcher holds its own slot
 
@@ -193,8 +193,12 @@ def test_limits_endpoint_shows_every_limit_with_this_workspaces_use(client, secu
     body = client.get("/api/v1/sandbox/limits", headers=headers).json()
     assert body["organisations"]["limit"] == 2
     assert body["agents"] == {"limit": None, "used": 2}
-    assert body["test_minutes"]["limit"] == 250 and body["test_minutes"]["used"] == 1.5
-    assert body["concurrency"] == {"limit": 10, "used": 0}
+    assert body["test_minutes"]["limit"] == 240 and body["test_minutes"]["used"] == 1.5
+    assert body["phone_minutes"]["limit"] == 60 and body["phone_minutes"]["used"] == 1.5
+    assert body["phone_minutes"]["resets_at"] == body["test_minutes"]["resets_at"]
+    assert body["concurrency"] == {"limit": 5, "used": 0}
+    assert body["campaigns"] == {"running": 0, "limit": 1, "max_numbers": 10}
+    assert body["call_max_seconds"] == 180 and body["enabled"] is True
     assert body["languages"] == "22+"
     assert body["knowledge_base"]["max_mb"] == 25 and body["knowledge_base"]["language"] == "English"
     assert body["contact_lists"]["max_mb"] == 5

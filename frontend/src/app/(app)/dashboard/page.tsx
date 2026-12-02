@@ -5,53 +5,47 @@ import { useRouter } from "next/navigation";
 import { AgentsHome } from "@/components/dashboard/AgentsHome";
 import { usePermissions } from "@/components/PermissionsProvider";
 import { useToast } from "@/components/ui/useToast";
-import { clearDemoDraft, readDemoDraft, readTryDraft, saveTriedAgent } from "@/lib/api/try-agent";
+import { claimBuiltAgents } from "@/lib/carry-agents";
 
 export default function DashboardPage() {
   const { notify, toastNode } = useToast();
   const router = useRouter();
   const { can, loaded } = usePermissions();
-  // Bumped after saving a demo agent here, so the list reloads with it.
+  // Bumped after moving the visitor's agents here, so the list reloads with them.
   const [listKey, setListKey] = useState(0);
 
-  // Arriving from the demo builder after sign-in: confirm the agent was saved,
-  // or say why it couldn't be (once).
+  // Arriving from the Package Builder after saving: confirm it (once).
   const savedShown = useRef(false);
   useEffect(() => {
     if (savedShown.current) return;
     const params = new URLSearchParams(window.location.search);
     const saved = params.get("saved");
-    const unsaved = params.get("unsaved");
-    if (!saved && !unsaved) return;
+    if (!saved) return;
     savedShown.current = true;
-    if (saved) notify(`${saved.slice(0, 80)} is in your workspace`, "Give it a phone number, then start a campaign.");
-    else notify("Your demo agent isn't saved yet", `${(unsaved ?? "").slice(0, 200)} It will be saved the next time you open this page.`);
+    notify(`${saved.slice(0, 80)} is in your workspace`, "Give it a phone number, then start a campaign.");
     router.replace("/dashboard");
   }, [notify, router]);
 
-  // Someone who built an agent before signing in (from the top bar, say)
-  // lands here: save it to this workspace now.
-  const draftTried = useRef(false);
+  // Someone who built agents before signing in (on this browser) lands here:
+  // move them all into this workspace now.
+  const claimTried = useRef(false);
   useEffect(() => {
-    if (!loaded || !can("agents:write") || draftTried.current) return;
-    if (new URLSearchParams(window.location.search).get("unsaved")) return;
-    const draft = readDemoDraft();
-    if (draft) {
-      draftTried.current = true;
-      saveTriedAgent(draft)
-        .then((saved) => {
-          clearDemoDraft();
-          notify(`${saved.name.slice(0, 80)} is in your workspace`, "Give it a phone number, then start a campaign.");
+    if (!loaded || !can("agents:write") || claimTried.current) return;
+    claimTried.current = true;
+    claimBuiltAgents()
+      .then(({ saved, failed }) => {
+        if (saved.length) {
+          notify(
+            saved.length === 1 ? `${saved[0].slice(0, 80)} is in your workspace` : `${saved.length} agents you built are in your workspace`,
+            "Give them a phone number, then start a campaign.",
+          );
           setListKey((k) => k + 1);
-        })
-        .catch((err: unknown) =>
-          notify("Your demo agent isn't saved yet", err instanceof Error ? err.message : "Try again in a moment."),
-        );
-      return;
-    }
-    // The earlier scheme-discovery preview: finish that agent in the quick setup.
-    if (readTryDraft()) router.replace("/agent-creation?quick=1&from=try");
-  }, [loaded, can, router, notify]);
+        } else if (failed) {
+          notify("Some of your agents aren't saved yet", "They'll be saved the next time you open Agents.");
+        }
+      })
+      .catch(() => {});
+  }, [loaded, can, notify]);
 
   return (
     <main className="flex w-full flex-col gap-6">

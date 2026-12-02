@@ -17,7 +17,8 @@ from app.models.schemas import (
     AgentUpdateRequest,
     SuccessResponse,
 )
-from app.services import agent_service, audit_log, phone_number_service
+from app.rbac import BOT_SERVICE_EMAIL
+from app.services import agent_service, audit_log, phone_number_service, sandbox_limits
 from app.services.agent_config_validation import AgentConfigValidationError
 from app.services.agent_service import AgentConflictError, AgentNotFoundError
 from app.services.agent_telephony_service import AgentTelephonyError
@@ -124,7 +125,8 @@ async def get_agent_by_phone_number(
     """Resolve agent by linked phone number (voice server; X-API-Key)."""
     decoded = unquote(phone_number)
     try:
-        return phone_number_service.get_agent_by_phone(decoded)
+        # Only the voice runtime calls this: it runs the call with the sandbox's length cap.
+        return sandbox_limits.clamp_call_seconds(phone_number_service.get_agent_by_phone(decoded))
     except PhoneNumberError as exc:
         raise HTTPException(
             status_code=exc.status_code,
@@ -140,9 +142,15 @@ async def get_agent(
     """Get one agent by id (same organisation only)."""
     org_id = _require_active_org(current_user)
     try:
-        return agent_service.get_agent(org_id, agent_id)
+        agent = agent_service.get_agent(org_id, agent_id)
     except AgentNotFoundError as exc:
         _raise_agent_not_found(exc)
+    if current_user.get("email") == BOT_SERVICE_EMAIL:
+        # The voice runtime fetching the agent for a call: it ends the call at
+        # call_timeout_seconds, which the sandbox caps (SANDBOX_MAX_CALL_SECONDS).
+        # People editing the agent still see what they set.
+        return sandbox_limits.clamp_call_seconds(agent)
+    return agent
 
 
 class AgentTextChatMessage(BaseModel):

@@ -323,14 +323,54 @@ class Settings(BaseSettings):
         default="", description="Caller ID for phone test calls after sign-in (the Package Builder in the sandbox)"
     )
     TRY_FREE_PHONE_CALLS: int = Field(
-        default=1, description="Phone test calls a visitor gets before signing up (per network and per phone number)"
+        default=1,
+        description=(
+            "Answered phone test calls a visitor gets before signing up, for life: per visitor (browser) "
+            "and per phone number. 0 = no phone calls before sign-up"
+        ),
     )
-    TRY_FREE_PHONE_WINDOW_DAYS: int = Field(default=30, description="How long a used free phone call is remembered")
+    TRY_PHONE_CALLS_PER_IP: int = Field(
+        default=3, description="Answered free phone test calls per network (IP), for life; 0 = no network cap"
+    )
+    TRY_PHONE_FAILED_PER_DAY: int = Field(
+        default=3,
+        description="Phone dials that don't connect (no answer, busy, failed) per visitor per India day; 0 = no cap",
+    )
+    # Visitor allowances on the public builder (signed-out only; see app/services/try_allowance.py).
+    TRY_BROWSER_TRIES: int = Field(
+        default=4, description="Browser test agents per visitor before a cooldown; 0 = no limit"
+    )
+    TRY_BROWSER_TRIES_PER_IP: int = Field(
+        default=12, description="Browser test agents per network (IP) before the same cooldown; 0 = no network cap"
+    )
+    TRY_BROWSER_RESET_HOURS: int = Field(
+        default=24, description="Hours from the last allowed browser try until the count starts again at 0"
+    )
+    TRY_DRAFT_DAYS: int = Field(
+        default=30, description="Days a signed-out visitor's agents are kept to carry into a new account"
+    )
 
     # Sandbox usage limits (sandbox.voicera.world). See app/services/sandbox_limits.py.
     SANDBOX_LIMITS_ENABLED: bool = Field(default=True, description="Hold every workspace to the sandbox limits below")
     SANDBOX_ORGS_PER_IP: int = Field(default=2, description="Organisations one IP address can create; 0 = no limit")
-    SANDBOX_TEST_MINUTES_PER_DAY: int = Field(default=250, description="Call minutes per organisation per day; 0 = no limit")
+    SANDBOX_TEST_MINUTES_PER_DAY: int = Field(
+        default=240, description="Call minutes (every call type) per organisation per day; 0 = no limit"
+    )
+    SANDBOX_PHONE_MINUTES_PER_DAY: int = Field(
+        default=60, description="Phone (telephony) call minutes per organisation per day; 0 = no limit"
+    )
+    SANDBOX_CONCURRENT_CALLS: int = Field(
+        default=5, description="Simultaneous calls per organisation in the sandbox; 0 = no limit"
+    )
+    SANDBOX_MAX_CALL_SECONDS: int = Field(
+        default=180, description="Every sandbox call ends after this many seconds; 0 = no limit"
+    )
+    SANDBOX_CAMPAIGN_MAX_ROWS: int = Field(
+        default=10, description="Numbers one sandbox campaign can call; 0 = no limit"
+    )
+    SANDBOX_ACTIVE_CAMPAIGNS: int = Field(
+        default=1, description="Campaigns running (or paused by the daily limit) at once per organisation; 0 = no limit"
+    )
     SANDBOX_DAY_UTC_OFFSET_MINUTES: int = Field(
         default=330, description="The sandbox day starts at midnight at this offset from UTC (330 = India)"
     )

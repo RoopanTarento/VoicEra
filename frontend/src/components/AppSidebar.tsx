@@ -13,11 +13,10 @@ import {
   KeySquare,
   Layers,
   ListChecks,
-  Package,
+  PhoneCall,
   PlayCircle,
   Plug,
   ScrollText,
-  Sparkles,
   TrendingUp,
   User,
   Users,
@@ -59,25 +58,17 @@ export function AppSidebar() {
       label: "Build",
       items: [
         {
-          key: "package-builder",
-          label: "Package Builder",
-          icon: <Package className={iconClass} strokeWidth={1.8} />,
-          active: isRoute("/package-builder"),
-          onClick: () => router.push("/package-builder"),
-          tourId: "nav-package-builder",
-        },
-        {
-          key: "agent-builder",
-          label: "Agent Builder",
-          icon: <Sparkles className={iconClass} strokeWidth={1.8} />,
-          active: isRoute("/agent-builder"),
-          onClick: () => router.push("/agent-builder"),
-        },
-        {
+          // Every way to build lives behind Agents › New agent: the Package
+          // Builder (a prompt or a package) or a blank agent.
           key: "dash",
           label: "Agents",
           icon: <User className={iconClass} strokeWidth={1.8} />,
-          active: isRoute("/dashboard") || isRoute("/new-agent"),
+          active:
+            isRoute("/dashboard") ||
+            isRoute("/new-agent") ||
+            isRoute("/package-builder") ||
+            isRoute("/agent-builder") ||
+            isRoute("/agent-creation"),
           onClick: () => router.push("/dashboard"),
           tourId: "nav-agents",
         },
@@ -146,6 +137,7 @@ export function AppSidebar() {
             items: [
               { key: "platform-adopters", label: "Adopters", path: "/platform/adopters", icon: Building2 },
               { key: "platform-audit", label: "Platform audit", path: "/platform/audit", icon: ScrollText },
+              { key: "platform-callbacks", label: "Callback requests", path: "/platform/callbacks", icon: PhoneCall },
             ].map(({ key, label, path, icon: Icon }) => ({
               key,
               label,

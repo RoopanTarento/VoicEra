@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useReducedMotion } from "framer-motion";
-import { LogoMark } from "@/components/ui/VoicEraMark";
+import { Ai4iInitiative, LogoMark } from "@/components/ui/VoicEraMark";
+import { SITE_LINKS } from "@/lib/site-links";
 
 interface Slide {
   eyebrow: string;
@@ -14,10 +15,10 @@ interface Slide {
 /** What the sandbox gives, a line at a time. Figures mirror the server's
  * sandbox defaults (see lib/sandbox-features.ts). */
 const SLIDES: Slide[] = [
-  { eyebrow: "The sandbox", title: "Build a voice agent in a minute.", line: "Pick a ready-made package, answer four questions, talk to it." },
+  { eyebrow: "The sandbox", title: "Talk to your agent in under a minute.", line: "Describe it in a sentence, or start from a ready-made package." },
   { eyebrow: "Languages", title: "22+ languages, one fixed stack.", line: "Every scheduled Indian language, from listening to speaking." },
-  { eyebrow: "Free to test", title: "250 test minutes a day.", line: "Up to 10 calls at once, for your whole organisation." },
-  { eyebrow: "On your phone", title: "Your agent calls you.", line: "Take test calls on your own phone, then give it a number." },
+  { eyebrow: "Free to test", title: "240 call minutes a day.", line: "Up to 5 calls at once, for your whole organisation." },
+  { eyebrow: "On your phone", title: "Your agent calls you.", line: "60 phone minutes a day to any Indian mobile." },
   { eyebrow: "Knowledge", title: "Answers it can stand behind.", line: "Verified cards for each department, plus your own English PDFs." },
 ];
 
@@ -50,7 +51,7 @@ export function AuthHero() {
       <span className="pointer-events-none absolute -bottom-[240px] -left-[200px] h-[560px] w-[560px] animate-v-drift-rev rounded-full bg-[radial-gradient(circle,rgba(20,18,26,.62)_0%,rgba(20,18,26,0)_70%)]" />
 
       <Link href="/" className="relative inline-flex w-fit items-center gap-3 text-white" aria-label="VoicEra home">
-        <LogoMark size={42} />
+        <LogoMark size={42} white />
         <span className="text-[23px] font-semibold tracking-tight">VoicEra</span>
       </Link>
 
@@ -80,21 +81,15 @@ export function AuthHero() {
         </div>
       </section>
 
-      <div className="relative flex flex-wrap items-center gap-5 text-xs font-light">
-        {[
-          { label: "Docs", href: "https://voicera.mintlify.app/docs/guides" },
-          { label: "Privacy", href: "/privacy" },
-          { label: "Terms", href: "/terms" },
-        ].map((l) => (
-          <a
-            key={l.label}
-            href={l.href}
-            {...(l.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}
-            className="text-white/72 hover:text-white"
-          >
-            {l.label}
-          </a>
-        ))}
+      <div className="relative flex flex-wrap items-end justify-between gap-5">
+        <Ai4iInitiative />
+        <nav aria-label="VoicEra links" className="flex flex-wrap items-center gap-5 text-xs font-light">
+          {[SITE_LINKS.docs, SITE_LINKS.github, SITE_LINKS.privacy, SITE_LINKS.terms].map((l) => (
+            <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="text-white/72 hover:text-white">
+              {l.label}
+            </a>
+          ))}
+        </nav>
       </div>
     </div>
   );

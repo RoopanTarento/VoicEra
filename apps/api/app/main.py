@@ -20,6 +20,7 @@ from app.routers import (
     audit_log,
     auth,
     calls,
+    callback_requests,
     campaign,
     configuration,
     contact_lists,
@@ -122,6 +123,8 @@ for _router in (
     use_cases.router,
     try_agent.router,
     sandbox.router,
+    callback_requests.router,
+    callback_requests.platform_router,
 ):
     app.include_router(_router, prefix=settings.API_V1_PREFIX, dependencies=_guard)
 

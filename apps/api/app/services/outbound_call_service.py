@@ -136,7 +136,7 @@ async def initiate_outbound_call(
 ) -> dict[str, Any]:
     """Validate agent and place an outbound call.
 
-    Sandbox limits apply first: today's test minutes, and (unless the caller
+    Sandbox limits apply first: today's test and phone minutes, and (unless the caller
     already holds a concurrency slot, as the campaign dispatcher does) the
     number of calls running at once.
 
@@ -156,7 +156,7 @@ async def initiate_outbound_call(
 
     provider = _require_telephony_agent(agent)
     try:
-        sandbox_limits.check_call_start(org_id, concurrency=enforce_concurrency)
+        sandbox_limits.check_call_start(org_id, concurrency=enforce_concurrency, phone=True)
     except sandbox_limits.SandboxLimitError as exc:
         raise OutboundCallError(str(exc), status_code=exc.status_code) from exc
     normalized_to = _normalize_phone(to_number, field="to_number")

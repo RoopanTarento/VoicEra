@@ -263,7 +263,7 @@ def test_calls_are_capped_per_ip(client, fake_llm, stack, monkeypatch):
 
 
 def test_no_limits_by_default(client, fake_llm, stack, monkeypatch):
-    for name in ("TRY_CALLS_PER_IP_HOUR", "TRY_CALLS_PER_DAY"):
+    for name in ("TRY_CALLS_PER_IP_HOUR", "TRY_CALLS_PER_DAY", "TRY_BROWSER_TRIES", "TRY_BROWSER_TRIES_PER_IP"):
         monkeypatch.setattr(settings, name, 0)
     codes = {client.post("/api/v1/try/prepare", json=EN, headers=_ip(18)).status_code for _ in range(8)}
     assert codes == {200}
@@ -427,7 +427,6 @@ def phone(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "TRY_PHONE_NUMBER", "+918000000101")
     monkeypatch.setattr(settings, "SANDBOX_PHONE_NUMBER", "+918000000202")
     monkeypatch.setattr(settings, "VOICE_SERVER_BASE_URL", "https://voice.example.org")
-    monkeypatch.setattr(try_agent, "_phone_indexes_ready", False)
     dial = AsyncMock(side_effect=lambda provider, **kw: {"status": "success", "call_uuid": f"sid-{dial.await_count}"})
     monkeypatch.setattr(outbound_call_service, "initiate_outbound", dial)
     return dial
@@ -459,13 +458,18 @@ def test_one_free_phone_call_then_sign_up(client, secure_db, fake_llm, stack, ph
     assert log["to_number"] != VISITOR and "billed_org_id" not in log
     agent = secure_db["Agents"].find_one({"agent_id": prep["agent_id"]})
     assert agent["agent_category"] == "telephony" and agent["telephony"]["provider"] == "plivo"
-    # Same network, or the same number from anywhere: sign up first.
+    # While it rings, nobody can dial this number again.
+    busy = _phone(client, prep)
+    assert busy.status_code == 409 and busy.json()["detail"]["code"] == "already_calling"
+    # Answered: the free call is used. Same visitor, or the same number from anywhere: sign up first.
+    secure_db["CallLogs"].update_one({"call_id": first.json()["call_id"]}, {"$set": {"call_response": "answered"}})
     again = _phone(client, prep)
-    assert again.status_code == 403 and "Sign up" in again.json()["detail"]
+    assert again.status_code == 403 and again.json()["detail"]["code"] == "phone_call_used"
+    assert "Sign up" in again.json()["detail"]["message"] and again.json()["detail"]["resets_at"] is None
     assert _phone(client, prep, ip=2).status_code == 403
     assert _phone(client, prep, number="+919876500022", ip=3).status_code == 200
     # Nothing stored holds the visitor's number in the clear.
-    for name in ("TryPhoneCalls", "CallLogs", "TryTurns"):
+    for name in ("TryPhoneDials", "CallLogs", "TryTurns"):
         assert all("9876500011" not in str(doc) for doc in secure_db[name].find({}))
 
 
@@ -496,8 +500,11 @@ def test_phone_status_follows_the_call_log(client, secure_db, fake_llm, stack, p
         {"call_id": call_id},
         {"$set": {"status": "completed", "call_response": "answered", "end_time_utc": "2026-11-30T10:00:00+00:00", "duration": 64.0}},
     )
-    done = client.post("/api/v1/try/phone/status", json=ref).json()
-    assert done == {"status": "completed", "answered": True, "ended": True, "seconds": 64}
+    done = client.post("/api/v1/try/phone/status", json=ref, headers=_ip(1)).json()
+    assert {k: done[k] for k in ("status", "answered", "ended", "seconds", "counted", "transcript")} == {
+        "status": "completed", "answered": True, "ended": True, "seconds": 64, "counted": True, "transcript": []
+    }
+    assert done["allowance"]["phone"] == {"limit": 1, "used": 1, "left": 0, "retries_left": 3}
     assert client.post("/api/v1/try/phone/status", json={**ref, "preview_token": "wrong"}).status_code == 404
 
 

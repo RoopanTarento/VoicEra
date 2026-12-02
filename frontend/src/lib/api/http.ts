@@ -6,26 +6,38 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "/api/v1";
 
 export class ApiError extends Error {
   status: number;
+  /** A machine-readable reason, when the API sends `detail: {code, message, ...}`. */
+  code?: string;
+  /** The rest of that detail object (for example `resets_at`). */
+  data?: Record<string, unknown>;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string, data?: Record<string, unknown>) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.data = data;
   }
 }
 
-async function parseError(res: Response): Promise<string> {
+async function errorFrom(res: Response): Promise<ApiError> {
+  const fallback = res.statusText || "Request failed";
   try {
     const data = await res.json();
-    if (typeof data.detail === "string") return data.detail;
+    if (typeof data.detail === "string") return new ApiError(data.detail, res.status);
     if (Array.isArray(data.detail)) {
-      return data.detail.map((d: { msg?: string }) => d.msg ?? JSON.stringify(d)).join("; ");
+      return new ApiError(data.detail.map((d: { msg?: string }) => d.msg ?? JSON.stringify(d)).join("; "), res.status);
     }
-    if (data.message) return data.message;
-    if (data.error) return data.error;
+    if (data.detail && typeof data.detail === "object") {
+      const detail = data.detail as Record<string, unknown>;
+      const message = typeof detail.message === "string" ? detail.message : fallback;
+      return new ApiError(message, res.status, typeof detail.code === "string" ? detail.code : undefined, detail);
+    }
+    if (data.message) return new ApiError(data.message, res.status);
+    if (data.error) return new ApiError(data.error, res.status);
   } catch {
     /* ignore */
   }
-  return res.statusText || "Request failed";
+  return new ApiError(fallback, res.status);
 }
 
 export async function apiFetch<T>(
@@ -62,7 +74,7 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    throw new ApiError(await parseError(res), res.status);
+    throw await errorFrom(res);
   }
 
   if (res.status === 204) return undefined as T;
@@ -88,7 +100,7 @@ export async function apiFetchBlob(path: string, options: RequestInit = {}): Pro
   }
 
   if (!res.ok) {
-    throw new ApiError(await parseError(res), res.status);
+    throw await errorFrom(res);
   }
 
   return res.blob();

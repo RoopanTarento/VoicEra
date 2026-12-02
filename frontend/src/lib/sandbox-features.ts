@@ -1,14 +1,14 @@
-import { BookOpen, Clock3, Languages, Layers, ListChecks, PhoneCall } from "lucide-react";
+import { BookOpen, Clock3, Languages, Layers, Megaphone, PhoneCall } from "lucide-react";
 
 /** What a free sandbox account includes, for pages shown before sign-in (the
- * builder's overlay, the sign-in and sign-up carousel). These mirror the
- * server's defaults in apps/api/app/config.py (SANDBOX_*); once signed in, the
+ * builder's pop-up). These mirror the sandbox limits in the PRD and the
+ * server's defaults (apps/api/app/config.py, SANDBOX_*); once signed in, the
  * Your sandbox page reads the live values from GET /sandbox/limits. */
 export const SANDBOX_FEATURES = [
-  { icon: Clock3, title: "250 test minutes a day", note: "Per organisation, with up to 10 calls at once" },
-  { icon: PhoneCall, title: "Test calls on your phone", note: "Your agent calls you; then give it a number" },
-  { icon: Languages, title: "22+ languages", note: "Including every scheduled Indian language" },
-  { icon: Layers, title: "Unlimited agents", note: "From ready-made packages or from scratch" },
-  { icon: BookOpen, title: "Your own knowledge", note: "Add English PDFs, up to 25 MB each" },
-  { icon: ListChecks, title: "Contact lists and campaigns", note: "Upload a CSV and call your list; invite your team" },
+  { icon: Clock3, stat: "240 min", note: "of test calls every day", tint: "bg-[#eaf0ff] text-[#1f4ee8]" },
+  { icon: PhoneCall, stat: "60 min", note: "of phone calls a day, to any Indian mobile", tint: "bg-[#e7f8f1] text-[#047857]" },
+  { icon: Languages, stat: "22+", note: "languages, every scheduled one", tint: "bg-[#fff4e5] text-[#b45309]" },
+  { icon: Layers, stat: "No limit", note: "on agents, from a prompt or a package", tint: "bg-[#f3edff] text-[#6d28d9]" },
+  { icon: BookOpen, stat: "25 MB", note: "English PDFs it answers from", tint: "bg-[#eaf0ff] text-[#1f4ee8]" },
+  { icon: Megaphone, stat: "Campaigns", note: "call a list of up to 10 numbers", tint: "bg-[#fdecf4] text-[#be185d]" },
 ] as const;

@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.services import call_log_service
+from app.services import call_log_service, sandbox_limits
 from app.services.call_concurrency import (
     CallConcurrencySlot,
     call_concurrency,
@@ -151,6 +151,8 @@ class CampaignCallDispatcher:
         org_id = str(campaign["org_id"])
         agent_id = str(campaign["agent_id"])
         provider = self._telephony_provider(campaign)
+        if self._paused_for_daily_limit(campaign_id, org_id):
+            return 0
 
         claim_limit = batch_size
         bulk_client = None
@@ -190,6 +192,10 @@ class CampaignCallDispatcher:
 
         for queued_run in queued_runs:
             qid = str(queued_run["queued_run_id"])
+            if self._paused_for_daily_limit(campaign_id, org_id):
+                # Out of today's minutes: these contacts wait for the resume.
+                await self._return_unprocessed_claims(queued_runs, processed_ids)
+                break
             try:
                 await self.apply_rate_limit(
                     org_id, int(campaign.get("rate_limit_per_second") or 1)
@@ -503,6 +509,22 @@ class CampaignCallDispatcher:
                     round_idx + 1,
                 )
                 return
+
+    def _paused_for_daily_limit(self, campaign_id: str, org_id: str) -> bool:
+        """Pause the campaign (rather than fail its contacts) when the sandbox's
+        daily test or phone minutes are used up. True when it was paused."""
+        try:
+            sandbox_limits.check_daily_minutes(org_id, phone=True)
+        except sandbox_limits.SandboxLimitError as exc:
+            logger.info("Campaign %s paused: sandbox %s used for today", campaign_id, exc.code)
+            repo.update_campaign(
+                campaign_id,
+                state="paused",
+                paused_reason=sandbox_limits.LIMIT_PAUSE_REASON,
+                paused_message=str(exc),
+            )
+            return True
+        return False
 
     async def _return_unprocessed_claims(
         self,

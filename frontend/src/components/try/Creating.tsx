@@ -11,9 +11,11 @@ import {
   registerTryCall,
   type DemoAnswers,
   type TryAgent,
+  type TryDelivery,
   type TryPrepared,
   type TryStack,
 } from "@/lib/api/try-agent";
+import { ApiError } from "@/lib/api/http";
 
 export interface CreatedAgent {
   agent: TryAgent;
@@ -28,6 +30,9 @@ export function Creating({
   expectedCards,
   onDone,
   onBack,
+  delivery = "browser",
+  signedIn = false,
+  onLimit,
 }: {
   answers: DemoAnswers;
   languageName: string;
@@ -35,6 +40,10 @@ export function Creating({
   expectedCards: number | null;
   onDone: (created: CreatedAgent) => void;
   onBack: () => void;
+  delivery?: TryDelivery;
+  signedIn?: boolean;
+  /** Signed out: the server refused because a free allowance is used up. */
+  onLimit?: (err: ApiError) => void;
 }) {
   const [done, setDone] = useState(0);
   const [agent, setAgent] = useState<TryAgent | null>(null);
@@ -42,9 +51,11 @@ export function Creating({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const finish = useRef(onDone);
+  const limit = useRef(onLimit);
   useEffect(() => {
     finish.current = onDone;
-  }, [onDone]);
+    limit.current = onLimit;
+  }, [onDone, onLimit]);
   const key = JSON.stringify(answers);
 
   const cards = agent?.cards ?? expectedCards;
@@ -71,7 +82,7 @@ export function Creating({
         await new Promise((r) => setTimeout(r, 450));
         step(2);
         if (!built.stack) throw new Error(built.stack_error || `Test calls in ${languageName} aren't available yet.`);
-        const prepared = await prepareTryCall(body, built.greeting);
+        const prepared = await prepareTryCall(body, built.greeting, delivery, signedIn);
         if (cancelled) return;
         setStack(prepared.stack);
         step(3);
@@ -81,13 +92,18 @@ export function Creating({
         await new Promise((r) => setTimeout(r, 500));
         if (!cancelled) finish.current({ agent: { ...built, opening: prepared.opening }, prepared, callId: call_id });
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Something went wrong.");
+        if (cancelled) return;
+        if (err instanceof ApiError && (err.code === "browser_tries_used" || err.code === "phone_call_used") && limit.current) {
+          limit.current(err);
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Something went wrong.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [key, languageName, attempt]);
+  }, [key, languageName, attempt, delivery, signedIn]);
 
   return (
     <section className="mx-auto flex w-full max-w-[560px] flex-col items-center px-4 pb-16 pt-14 text-center sm:px-6 animate-v-rise">

@@ -7,11 +7,12 @@ from __future__ import annotations
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from app.auth import get_current_user, verify_api_key
+from app.auth import get_current_user, verify_api_key, verify_token
 from app.config import settings
-from app.services import try_agent
+from app.services import try_agent, try_allowance
 from app.services.demo import calls, sources
 
 router = APIRouter(prefix="/try", tags=["try"])
@@ -45,6 +46,17 @@ class AgentRequest(BaseModel):
 
 class PrepareRequest(AgentRequest):
     greeting: Optional[str] = Field(default=None, max_length=try_agent.MAX_GREETING_CHARS * 2)
+
+
+class Replaces(BaseModel):
+    agent_id: str = Field(min_length=1, max_length=64)
+    preview_token: str = Field(min_length=1, max_length=128)
+
+
+class PrepareCallRequest(PrepareRequest):
+    delivery: Literal["browser", "phone"] = "browser"
+    # The visitor's previous agent for the same draft (they edited its greeting).
+    replaces: Optional[Replaces] = None
 
 
 class RouteRequest(BaseModel):
@@ -107,7 +119,40 @@ def _client_ip(request: Request) -> str | None:
 
 
 def _raise(exc: try_agent.TryError) -> None:
+    if isinstance(exc, try_allowance.AllowanceError):
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail()) from exc
     raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+_optional_bearer = HTTPBearer(auto_error=False)
+
+
+async def optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_optional_bearer),
+) -> Optional[dict[str, Any]]:
+    """The signed-in member behind a public /try request, or None. A token that
+    is invalid, has no organisation, or whose membership is gone counts as signed out."""
+    from app import rbac
+
+    payload = verify_token(credentials.credentials) if credentials else None
+    if not payload or not payload.get("sub") or not payload.get("org_id"):
+        return None
+    email, org_id = str(payload["sub"]), str(payload["org_id"])
+    role = rbac.membership_role(email, org_id)
+    if role is None:
+        return None
+    return {"email": email, "org_id": org_id, "role": role}
+
+
+def _visitor(request: Request) -> try_allowance.Visitor:
+    return try_allowance.visitor_for(request.headers.get(try_allowance.VISITOR_HEADER), _client_ip(request))
+
+
+@router.get("/allowance")
+async def allowance(request: Request) -> dict[str, Any]:
+    """What this visitor has left: browser test agents and the free phone call."""
+    _enabled()
+    return try_allowance.allowance(_visitor(request))
 
 
 @router.get("/catalogue")
@@ -184,11 +229,22 @@ async def agent(body: AgentRequest, request: Request) -> dict[str, Any]:
 
 
 @router.post("/prepare")
-async def prepare(body: PrepareRequest, request: Request) -> dict[str, Any]:
-    """A short-lived agent to test-call, and the token that lets this visitor call it."""
+async def prepare(
+    body: PrepareCallRequest, request: Request, user: Optional[dict[str, Any]] = Depends(optional_user)
+) -> dict[str, Any]:
+    """A short-lived agent to test-call, and the token that lets this visitor call it.
+    Signed out, a browser agent uses one of the visitor's tries (``allowance``
+    in the reply); signed in, nothing is counted (``allowance`` is null)."""
     _enabled()
     try:
-        return await try_agent.prepare_call(body.answers.as_dict(), body.greeting, _client_ip(request))
+        return await try_agent.prepare_call(
+            body.answers.as_dict(),
+            body.greeting,
+            _client_ip(request),
+            delivery=body.delivery,
+            visitor=None if user else _visitor(request),
+            replaces=body.replaces.model_dump() if body.replaces else None,
+        )
     except try_agent.TryError as exc:
         _raise(exc)
         raise
@@ -204,13 +260,28 @@ async def call(body: CallRequest) -> dict[str, Any]:
         raise
 
 
+def _can_build(user: Optional[dict[str, Any]]) -> bool:
+    from app import rbac
+
+    return bool(user) and rbac.has_permission(user.get("role"), "agents:write")
+
+
 @router.post("/phone")
-async def phone(body: PhoneRequest, request: Request) -> dict[str, Any]:
-    """Call the visitor's own phone with their preview agent (one free call;
-    403 after that, which the builder turns into a sign-up offer)."""
+async def phone(
+    body: PhoneRequest, request: Request, user: Optional[dict[str, Any]] = Depends(optional_user)
+) -> dict[str, Any]:
+    """Call the visitor's phone with their preview agent (one free answered
+    call; 403 ``phone_call_used`` after that, which the builder turns into a
+    sign-up offer). A signed-in builder is billed like ``/try/phone/workspace``."""
     _enabled()
     try:
-        return await try_agent.phone_call(body.agent_id, body.preview_token, body.phone, _client_ip(request))
+        if _can_build(user):
+            return await try_agent.phone_call(
+                body.agent_id, body.preview_token, body.phone, _client_ip(request), str(user["org_id"])
+            )
+        return await try_agent.phone_call(
+            body.agent_id, body.preview_token, body.phone, _client_ip(request), visitor=_visitor(request)
+        )
     except try_agent.TryError as exc:
         _raise(exc)
         raise
@@ -233,11 +304,17 @@ async def phone_workspace(
 
 
 @router.post("/phone/status")
-async def phone_status(body: CallRef) -> dict[str, Any]:
-    """Ringing, on the call, or over (the builder polls this during a phone test call)."""
+async def phone_status(
+    body: CallRef, request: Request, user: Optional[dict[str, Any]] = Depends(optional_user)
+) -> dict[str, Any]:
+    """Ringing, on the call, or over (the builder polls this during a phone test
+    call), whether the free call is now used, the visitor's allowance (null when
+    signed in) and, once the call is over, its transcript."""
     _enabled()
     try:
-        return try_agent.phone_status(body.agent_id, body.preview_token, body.call_id)
+        return try_agent.phone_status(
+            body.agent_id, body.preview_token, body.call_id, None if user else _visitor(request)
+        )
     except try_agent.TryError as exc:
         _raise(exc)
         raise
@@ -294,8 +371,26 @@ async def save(body: PrepareRequest, current_user: dict[str, Any] = Depends(get_
     return {"agent_id": agent_doc["agent_id"], "name": agent_doc.get("name")}
 
 
+@router.post("/claim")
+async def claim(request: Request, current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    """After sign-in: every agent this browser (``X-Try-Visitor``) made while
+    signed out, created in the caller's workspace. Safe to call again."""
+    header = request.headers.get(try_allowance.VISITOR_HEADER)
+    visitor = try_allowance.visitor_for(header, _client_ip(request))
+    if not visitor.from_header:
+        # Without the browser's id the network would stand in for it, and that
+        # could pick up other people's agents on the same network.
+        return {"saved": [], "failed": 0}
+    return await try_agent.claim_drafts(
+        str(current_user.get("org_id") or ""), str(current_user.get("email") or ""), visitor
+    )
+
+
 @router.post("/runtime/tool")
 async def runtime_tool(body: ToolRequest, _: bool = Depends(verify_api_key)) -> dict[str, Any]:
     """The voice runtime's demo tools (internal API key). Refusals come back as
-    ``{"error": ...}`` so the model can read them and recover."""
+    ``{"error": ...}`` so the model can read them and recover. ``call_answered``
+    and ``transcript`` are the runtime's reports on a preview phone call."""
+    if body.name in try_agent.RUNTIME_EVENTS:
+        return try_agent.runtime_event(body.org_id, body.agent_id, body.call_id, body.name, body.args)
     return calls.run_tool_safely(body.org_id, body.agent_id, body.call_id, body.name, body.args)

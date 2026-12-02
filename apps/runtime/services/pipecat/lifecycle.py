@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -11,6 +13,7 @@ from pipecat.pipeline.worker import PipelineWorker
 from pipecat.workers.runner import WorkerRunner
 
 from apps.runtime.services.backend import backend_client
+from apps.runtime.services.pipecat.duration import end_call_after
 from apps.runtime.services.pipecat.metrics.writer import CallMetricsWriter
 from apps.runtime.services.storage.transcript import TranscriptWriter
 
@@ -25,6 +28,8 @@ class SessionContext:
     sample_rate: int
     transcript_writer: TranscriptWriter | None = None
     metrics_writer: CallMetricsWriter | None = None
+    # End the call after this many seconds (behaviour.call_timeout_seconds); None = no limit.
+    max_call_seconds: float | None = None
 
 
 async def finalize_call(org_id: str, call_id: str) -> None:
@@ -56,9 +61,18 @@ async def run_with_lifecycle(worker: PipelineWorker, ctx: SessionContext) -> Non
         ctx.sample_rate,
     )
     await runner.add_workers(worker)
+    guard = (
+        asyncio.create_task(end_call_after(worker, ctx.max_call_seconds, label=ctx.session_label))
+        if ctx.max_call_seconds
+        else None
+    )
     try:
         await runner.run()
     finally:
+        if guard is not None:
+            guard.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await guard
         if ctx.transcript_writer:
             await ctx.transcript_writer.flush()
         if ctx.metrics_writer:

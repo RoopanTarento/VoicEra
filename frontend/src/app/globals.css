@@ -294,6 +294,163 @@ textarea:focus {
   color: var(--v-dim);
 }
 
+/* --- Sandbox showpieces: the landing composer, limit rings, pop-ups --- */
+
+/* A faint dot grid that fades out toward the edges. */
+.v-dotgrid {
+  background-image: radial-gradient(rgba(31, 78, 232, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
+}
+.v-dotgrid-light {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.9), transparent 65%);
+}
+
+/* Slow-moving colour behind a hero. */
+.v-aurora {
+  background:
+    radial-gradient(40% 50% at 20% 20%, rgba(79, 140, 255, 0.28), transparent 70%),
+    radial-gradient(35% 45% at 80% 10%, rgba(31, 78, 232, 0.22), transparent 70%),
+    radial-gradient(40% 50% at 60% 80%, rgba(52, 211, 153, 0.12), transparent 70%);
+  animation: v-aurora 16s ease-in-out infinite alternate;
+}
+@keyframes v-aurora {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-3%, 2%, 0) scale(1.08);
+  }
+}
+
+/* A moving gradient ring around a focused composer or a featured card. */
+@property --v-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.v-glow-ring {
+  position: relative;
+  isolation: isolate;
+}
+.v-glow-ring::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(from var(--v-angle), #1f4ee8, #4f8cff, #34d399, #1f4ee8 60%, #14121a, #1f4ee8);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  animation: v-angle 4s linear infinite;
+}
+.v-glow-ring:focus-within::before,
+.v-glow-ring[data-glow="on"]::before {
+  opacity: 1;
+}
+@keyframes v-angle {
+  to {
+    --v-angle: 360deg;
+  }
+}
+
+/* A light sweep across a primary button. */
+.v-shine {
+  position: relative;
+  overflow: hidden;
+}
+.v-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: translateX(-130%);
+  animation: v-shine 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes v-shine {
+  0% {
+    transform: translateX(-130%);
+  }
+  60%,
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+/* Rings and cards that draw in once. */
+.v-ring-draw {
+  animation: v-ring-draw 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes v-ring-draw {
+  from {
+    stroke-dashoffset: var(--v-ring-c);
+  }
+}
+.v-rise-in {
+  animation: v-rise-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes v-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.v-float {
+  animation: v-float 5s ease-in-out infinite;
+}
+@keyframes v-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(14deg);
+  }
+}
+.v-ripple {
+  animation: v-ripple 2s ease-out infinite;
+}
+@keyframes v-ripple {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+.v-flow-dash {
+  stroke-dasharray: 4 4;
+  animation: v-flow-dash 1s linear infinite;
+}
+@keyframes v-flow-dash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v-aurora,
+  .v-glow-ring::before,
+  .v-shine::after,
+  .v-ring-draw,
+  .v-rise-in,
+  .v-float,
+  .v-ripple,
+  .v-flow-dash {
+    animation: none !important;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--v-accent);
   outline-offset: 2px;

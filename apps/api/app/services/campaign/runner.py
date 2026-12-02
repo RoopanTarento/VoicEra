@@ -60,7 +60,7 @@ class CampaignRunnerService:
             raise ValueError(
                 f"Campaign must be running or syncing, current: {campaign.get('state')}"
             )
-        repo.update_campaign(campaign_id, state="paused")
+        repo.update_campaign(campaign_id, state="paused", paused_reason="user")
 
     async def resume_campaign(self, campaign_id: str) -> None:
         campaign = repo.get_campaign_by_id(campaign_id)
@@ -70,7 +70,7 @@ class CampaignRunnerService:
             raise ValueError(
                 f"Campaign must be paused, current: {campaign.get('state')}"
             )
-        repo.update_campaign(campaign_id, state="running")
+        repo.update_campaign(campaign_id, state="running", paused_reason="", paused_message="")
         await circuit_breaker.reset(campaign_id)
 
     async def get_campaign_status(self, campaign_id: str) -> dict[str, Any]:

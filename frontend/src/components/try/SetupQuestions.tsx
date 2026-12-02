@@ -15,6 +15,7 @@ import {
   type DemoSector,
   type DemoSources,
   type DemoTemplate,
+  type TryAllowance,
   type TryCatalogue,
 } from "@/lib/api/try-agent";
 import { COPY, jobOf } from "@/lib/demo-copy";
@@ -740,6 +741,7 @@ export function DeliveryQuestion({
   workspace,
   onBack,
   onNext,
+  allowance = null,
 }: {
   template: DemoTemplate;
   delivery: Delivery;
@@ -750,15 +752,39 @@ export function DeliveryQuestion({
   workspace: boolean;
   onBack: () => void;
   onNext: () => void;
+  /** Signed out: the free tries left, shown under each option. */
+  allowance?: TryAllowance | null;
 }) {
   const phoneNote = !phoneAvailable
     ? "Not set up on this server yet"
     : workspace
-      ? `We call you from ${callerId ?? "the sandbox number"} · counts toward today's test minutes`
+      ? `We call you from ${callerId ?? "the sandbox number"} · counts toward today's phone minutes`
       : freeCallUsed
         ? "Your free call is used · sign up free to call again"
-        : `One free call · we call you from ${callerId ?? "a VoicEra number"}`;
-  const options: { id: Delivery; title: string; tag: string; note: string; icon: React.ReactNode; disabled: boolean }[] = [
+        : `Your agent calls your Indian mobile from ${callerId ?? "a VoicEra number"}`;
+  const browserLeft = allowance?.browser.left ?? null;
+  const browserMeter: Meter | null =
+    allowance && !workspace
+      ? {
+          pips: Array.from({ length: allowance.browser.limit }, (_, i) => i >= allowance.browser.used),
+          label:
+            allowance.browser.left > 0
+              ? `${allowance.browser.left} of ${allowance.browser.limit} tries left today`
+              : "All tries used today · sign up to keep going",
+          tone: allowance.browser.left > 0 ? "text-v-accent" : "text-[#b45309]",
+          fill: "bg-v-accent",
+        }
+      : null;
+  const phoneMeter: Meter | null =
+    allowance && !workspace && phoneAvailable
+      ? {
+          pips: [allowance.phone.left > 0],
+          label: allowance.phone.left > 0 ? "1 free call · once, ever" : "Free call used",
+          tone: allowance.phone.left > 0 ? "text-[#047857]" : "text-v-muted",
+          fill: "bg-[#10b981]",
+        }
+      : null;
+  const options: { id: Delivery; title: string; tag: string; note: string; icon: React.ReactNode; disabled: boolean; meter: Meter | null }[] = [
     {
       id: "browser",
       title: "In my browser",
@@ -766,6 +792,7 @@ export function DeliveryQuestion({
       note: "Talk to it right here with your microphone. Nothing to set up.",
       icon: <Monitor className="size-5" strokeWidth={1.8} />,
       disabled: false,
+      meter: browserMeter,
     },
     {
       id: "phone",
@@ -774,8 +801,10 @@ export function DeliveryQuestion({
       note: phoneNote,
       icon: <Smartphone className="size-5" strokeWidth={1.8} />,
       disabled: !phoneAvailable,
+      meter: phoneMeter,
     },
   ];
+  const nextLabel = browserLeft === 0 && delivery === "browser" && !workspace ? "See my options" : "Create my agent";
   return (
     <QuestionFrame
       index={4}
@@ -783,7 +812,7 @@ export function DeliveryQuestion({
       title="How do you want to take the test call?"
       note="You can switch any time before the call."
       onBack={onBack}
-      action={<NextButton disabled={false} onClick={onNext} label="Create my agent" />}
+      action={<NextButton disabled={false} onClick={onNext} label={nextLabel} />}
     >
       <div role="radiogroup" aria-label="Test call" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {options.map((o) => {
@@ -809,10 +838,28 @@ export function DeliveryQuestion({
                 {on ? <Check className="size-4" strokeWidth={2.6} /> : null}
               </span>
               <span className="text-[13.5px] leading-snug text-v-muted-2">{o.note}</span>
+              {o.meter ? (
+                <span className="mt-auto flex w-full flex-col gap-1.5 pt-3">
+                  <span className="flex w-full gap-1" aria-hidden="true">
+                    {o.meter.pips.map((left, i) => (
+                      <span key={i} className={`h-1.5 flex-1 rounded-full ${left ? o.meter!.fill : "bg-v-track"}`} />
+                    ))}
+                  </span>
+                  <span className={`text-[12.5px] font-semibold ${o.meter.tone}`}>{o.meter.label}</span>
+                </span>
+              ) : null}
             </button>
           );
         })}
       </div>
     </QuestionFrame>
   );
+}
+
+interface Meter {
+  /** One per try: true while it's still available. */
+  pips: boolean[];
+  label: string;
+  tone: string;
+  fill: string;
 }

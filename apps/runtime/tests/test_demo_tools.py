@@ -120,3 +120,84 @@ def test_preview_calls_store_no_audio_and_no_transcript(monkeypatch: pytest.Monk
         org_id="o", call_id="c1", agent=agent,
     )
     assert transcript.called is stored and recording.called is stored
+
+
+# --- preview PHONE calls: turns go to the API (no file, no audio) ----------------------------
+
+PHONE_AGENT = {**DEMO_AGENT, "agent_category": "telephony"}
+
+
+def _register(monkeypatch: pytest.MonkeyPatch, agent: dict) -> tuple[MagicMock, MagicMock, MagicMock]:
+    transcript, recording, relay = MagicMock(return_value="writer"), MagicMock(), MagicMock()
+    monkeypatch.setattr(events, "register_transcript_file_logging", transcript)
+    monkeypatch.setattr(events, "register_recording_handlers", recording)
+    monkeypatch.setattr(events, "register_preview_phone_transcript", relay)
+    for name in ("register_idle_handlers", "register_hold_handlers", "register_turn_logging_handlers", "register_transport_handlers"):
+        monkeypatch.setattr(events, name, MagicMock())
+    components = SimpleNamespace(
+        user_aggregator=MagicMock(), assistant_aggregator=MagicMock(), llm=MagicMock(), audiobuffer=MagicMock(),
+        transport=MagicMock(), worker=MagicMock(), transcript_writer=None,
+    )
+    config = SimpleNamespace(online_detection_enabled=False, online_detection_closing_message="")
+    events.register_all_handlers(
+        components, config=config, greeting="Hi", session_label="s", hold_handler=None, idle_handler=None,
+        org_id="voicera-preview", call_id="c9", agent=agent,
+    )
+    return transcript, recording, relay
+
+
+def test_preview_phone_calls_report_their_turns_but_keep_no_file_or_audio(monkeypatch: pytest.MonkeyPatch) -> None:
+    transcript, recording, relay = _register(monkeypatch, PHONE_AGENT)
+    assert not transcript.called and not recording.called
+    assert relay.call_args.kwargs["call_id"] == "c9" and relay.call_args.kwargs["org_id"] == "voicera-preview"
+
+
+def test_preview_browser_calls_report_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    transcript, recording, relay = _register(monkeypatch, {**DEMO_AGENT, "agent_category": "websocket"})
+    assert not transcript.called and not recording.called and not relay.called
+
+
+class _Aggregator:
+    def __init__(self) -> None:
+        self.handlers: dict = {}
+
+    def event_handler(self, name: str):
+        def wrap(fn):
+            self.handlers[name] = fn
+            return fn
+
+        return wrap
+
+
+def test_the_relay_posts_answered_then_each_turn_in_order(transport) -> None:
+    transport.t = _Transport({"ok": True})
+    user, assistant = _Aggregator(), _Aggregator()
+
+    async def run() -> None:
+        relay = demo_tools.register_preview_phone_transcript(
+            user, assistant, agent=PHONE_AGENT, org_id="voicera-preview", call_id="c9"
+        )
+        await assistant.handlers["on_assistant_turn_stopped"](None, SimpleNamespace(content="Hello, how can I help?"))
+        await user.handlers["on_user_turn_stopped"](None, None, SimpleNamespace(content="PM-KISAN status"))
+        await user.handlers["on_user_turn_stopped"](None, None, SimpleNamespace(content="  "))  # nothing said
+        await relay.drain()
+
+    asyncio.run(run())
+    import json
+
+    bodies = [json.loads(r.content) for r in transport.t.requests]
+    assert [b["name"] for b in bodies] == ["call_answered", "transcript", "transcript"]
+    assert bodies[1]["args"] == {"role": "agent", "text": "Hello, how can I help?"}
+    assert bodies[2]["args"] == {"role": "user", "text": "PM-KISAN status"}
+    assert all(b["call_id"] == "c9" and b["agent_id"] == "a1" for b in bodies)
+
+
+def test_a_failing_api_never_breaks_the_call(transport) -> None:
+    transport.t = _Transport(status=500)
+
+    async def run() -> None:
+        relay = demo_tools.PreviewPhoneRelay(org_id="o", agent_id="a1", call_id="c1")
+        relay.turn("user", "hello")
+        await relay.drain()
+
+    asyncio.run(run())

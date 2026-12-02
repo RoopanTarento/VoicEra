@@ -16,8 +16,12 @@ Everything here runs on platform keys, so it is bounded:
   ``TryTurns`` (shared by every API process; entries expire after a day):
   ``turn`` for text work (router, opening line, translation, call summary,
   added documents) and ``call`` for test calls.
-- Preview calls store no audio and no transcript; their state expires with
-  the preview agent.
+- Preview calls store no audio and no transcript file; their state expires
+  with the preview agent. A preview PHONE call keeps its (masked) turns on its
+  call log, which is removed with the agent, so the builder can show them.
+- Signed-out visitors are held to the allowances in ``try_allowance``
+  (browser tries, one answered phone call), and their agents are kept as
+  drafts to carry into the account they sign up for (``POST /try/claim``).
 """
 
 from __future__ import annotations
@@ -504,38 +508,91 @@ async def _opening(config: dict[str, Any], greeting: str | None, snap: dict[str,
     return builder.compose_opening(text, await notice_in(language))
 
 
-async def prepare_call(answers: dict[str, Any], greeting: str | None, ip: str | None) -> dict[str, Any]:
-    """A short-lived agent the browser can call, on the fixed preview stack."""
+def _replaced_draft(replaces: dict[str, Any] | None, visitor: Any, delivery: str) -> str | None:
+    """The draft of the preview agent this prepare replaces (the visitor edited
+    its greeting), when that agent is still valid and was made for the same
+    visitor and delivery; else None."""
+    if not replaces or visitor is None:
+        return None
+    try:
+        doc = _preview_agent(str(replaces.get("agent_id") or ""), str(replaces.get("preview_token") or ""))
+    except TryError:
+        return None
+    meta = doc.get("try_preview") or {}
+    if meta.get("visitor_key") != visitor.key or meta.get("delivery", "browser") != delivery:
+        return None
+    return str(meta.get("draft_id") or "") or None
+
+
+async def prepare_call(
+    answers: dict[str, Any],
+    greeting: str | None,
+    ip: str | None,
+    *,
+    delivery: str = "browser",
+    visitor: Any = None,
+    replaces: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """A short-lived agent the browser can call, on the fixed preview stack.
+
+    ``visitor`` (a signed-out visitor, see ``try_allowance``) is held to the
+    visitor allowances: a browser agent uses one browser try; a phone agent
+    uses nothing but needs the free phone call to be unused. Each visitor's
+    agent is kept as a draft for ``POST /try/claim``. ``replaces`` is the
+    visitor's previous agent for the same draft (an edited greeting): no new
+    try, and its draft is updated instead. Signed-in callers pass no visitor."""
+    from app.services import try_allowance
+
     snap, config = assemble(answers)
     _ensure_preview_org()
     models = stack_for(config["language"])
-    check_and_count(ip, "call")
-    _sweep_expired()
-    opening = await _opening(config, greeting, snap)
-    t = builder.template(snap, config["template_id"])
-    s = builder.sector(snap, config["sector_id"])
-    created = await _create(
-        # Every visitor's agent lives in the one preview workspace, where names
-        # must be unique, so each gets a short random suffix.
-        PREVIEW_ORG_ID,
-        PREVIEW_CREATOR,
-        f"{t['name']} · {s['name']} · {secrets.token_hex(3)}",
-        _agent_config(snap, config, opening, models, preview=True),
-    )
+    draft_id = _replaced_draft(replaces, visitor, delivery)
+    taken: list[str] = []
+    if visitor is not None:
+        if delivery == "phone":
+            try_allowance.check_phone_left(visitor)
+        elif not draft_id:
+            taken = try_allowance.take_browser_try(visitor)
+    try:
+        check_and_count(ip, "call")
+        _sweep_expired()
+        opening = await _opening(config, greeting, snap)
+        t = builder.template(snap, config["template_id"])
+        s = builder.sector(snap, config["sector_id"])
+        created = await _create(
+            # Every visitor's agent lives in the one preview workspace, where names
+            # must be unique, so each gets a short random suffix.
+            PREVIEW_ORG_ID,
+            PREVIEW_CREATOR,
+            f"{t['name']} · {s['name']} · {secrets.token_hex(3)}",
+            _agent_config(snap, config, opening, models, preview=True),
+        )
+    except Exception:
+        try_allowance.refund_browser_try(taken)
+        raise
+    name = f"{t['name']} · {s['name']}"
+    meta: dict[str, Any] = {}
+    if visitor is not None:
+        clean = _clean_greeting(greeting)
+        if not (draft_id and try_allowance.update_draft(draft_id, visitor, answers, clean, name)):
+            draft_id = try_allowance.save_draft(visitor, delivery, answers, clean, name)
+        meta = {"visitor_key": visitor.key, "delivery": delivery, "draft_id": draft_id}
     token = secrets.token_urlsafe(24)
     expires = _now() + timedelta(minutes=settings.TRY_AGENT_TTL_MINUTES)
     get_database()["Agents"].update_one(
         {"org_id": PREVIEW_ORG_ID, "agent_id": created["agent_id"]},
-        {"$set": {"try_preview": {"token_hash": _token_hash(token), "expires_at": expires.isoformat()}}},
+        {"$set": {"try_preview": {"token_hash": _token_hash(token), "expires_at": expires.isoformat(), **meta}}},
     )
     return {
         "org_id": PREVIEW_ORG_ID,
         "agent_id": created["agent_id"],
+        "name": name,
         "preview_token": token,
         "expires_at": expires.isoformat(),
         "max_call_seconds": settings.TRY_CALL_MAX_SECONDS,
         "stack": try_stack.describe(models),
         "opening": opening,
+        "allowance": try_allowance.allowance(visitor) if visitor is not None else None,
     }
 
 
@@ -660,41 +717,30 @@ async def save_to_workspace(org_id: str, email: str, answers: dict[str, Any], gr
         raise
 
 
+async def claim_drafts(org_id: str, email: str, visitor: Any) -> dict[str, Any]:
+    """After sign-in: every agent this visitor made while signed out, created
+    in the caller's workspace (see ``try_allowance.claim_drafts``)."""
+    from app.services import try_allowance
+
+    async def create(draft: dict[str, Any]) -> dict[str, Any]:
+        return await save_to_workspace(org_id, email, dict(draft.get("answers") or {}), draft.get("greeting"))
+
+    return await try_allowance.claim_drafts(visitor, org_id, create)
+
+
 # --- phone test calls ------------------------------------------------------------------
 #
 # The visitor can take the test call on their own phone instead of in the
 # browser: VoicEra's own telephony account (TRY_PHONE_*) calls them from a
-# number kept for the public builder (TRY_PHONE_NUMBER). Each network and each
-# phone number gets TRY_FREE_PHONE_CALLS such calls; after that it's sign up.
-# Signed-in workspaces call from SANDBOX_PHONE_NUMBER instead, with no free-call
-# cap, billed to their test minutes (billed_org_id on the call log).
+# number kept for the public builder (TRY_PHONE_NUMBER). A signed-out visitor
+# is held to the phone allowances in ``try_allowance`` (one answered call per
+# visitor and per number, for life; a few per network; a daily cap on dials
+# that don't connect); after that it's sign up. Signed-in workspaces call from
+# SANDBOX_PHONE_NUMBER instead, with no free-call cap, billed to their test and
+# phone minutes (billed_org_id on the call log).
 #
 # The visitor's number is used for the dial only: the call log keeps it
-# masked, the free-call record keeps a keyed hash, and nothing logs it.
-
-PHONE_COLLECTION = "TryPhoneCalls"
-_phone_indexes_ready = False
-
-
-class TryPhoneSignup(TryError):
-    """The free phone call is used: the browser offers sign-up (or the browser call)."""
-
-    def __init__(self) -> None:
-        super().__init__(
-            "You've used your free phone call. Sign up free to keep calling your own phone, or test it in the browser.",
-            status_code=403,
-        )
-
-
-def _phone_collection():
-    global _phone_indexes_ready
-    col = get_database()[PHONE_COLLECTION]
-    if not _phone_indexes_ready:
-        col.create_index("key", name="key_index")
-        days = max(1, settings.TRY_FREE_PHONE_WINDOW_DAYS)
-        col.create_index("at", name="at_ttl", expireAfterSeconds=int(timedelta(days=days).total_seconds()))
-        _phone_indexes_ready = True
-    return col
+# masked, the dial record keeps a keyed hash, and nothing logs it.
 
 
 def _keyed(kind: str, value: str) -> str:
@@ -744,13 +790,6 @@ def _ensure_phone_auth(provider: str) -> None:
         auth_service.upsert_provider_auth(PREVIEW_ORG_ID, provider, auth)
 
 
-def _free_calls_used(ip: str | None, number_key: str) -> int:
-    col = _phone_collection()
-    by_number = col.count_documents({"key": f"num:{number_key}"})
-    by_ip = col.count_documents({"key": f"ip:{_keyed('ip', ip)}"}) if ip else 0
-    return max(by_number, by_ip)
-
-
 def _set_category(agent_id: str, category: str, provider: str | None = None) -> None:
     """Preview agents switch between a browser call and a phone call; the
     voice runtime answers a phone call only for a telephony agent."""
@@ -759,14 +798,22 @@ def _set_category(agent_id: str, category: str, provider: str | None = None) -> 
 
 
 async def phone_call(
-    agent_id: str, preview_token: str, phone: str, ip: str | None, billed_org_id: str | None = None
+    agent_id: str,
+    preview_token: str,
+    phone: str,
+    ip: str | None,
+    billed_org_id: str | None = None,
+    visitor: Any = None,
 ) -> dict[str, Any]:
     """Call the visitor's phone with their preview agent. ``billed_org_id`` is
-    the signed-in caller's organisation (no free-call cap; its minutes count)."""
+    the signed-in caller's organisation (no free-call cap; its minutes count);
+    otherwise ``visitor`` is held to the phone allowances."""
     from apps.pii import mask_phone
-    from app.services import outbound_call_service, sandbox_limits
+    from app.services import outbound_call_service, sandbox_limits, try_allowance
 
     signed_in = bool(billed_org_id)
+    if not signed_in and visitor is None:
+        visitor = try_allowance.visitor_for(None, ip)
     _preview_agent(agent_id, preview_token)
     if not phone_ready(signed_in):
         raise TryError("Phone test calls aren't set up on this server yet. Test it in the browser.", status_code=503)
@@ -775,13 +822,14 @@ async def phone_call(
     except outbound_call_service.OutboundCallError as exc:
         raise TryError("Enter your mobile number with the country code, like +91 98765 43210.") from exc
     number_key = _keyed("phone", number)
+    dial_id: str | None = None
     if signed_in:
         try:
-            sandbox_limits.check_call_start(str(billed_org_id))
+            sandbox_limits.check_call_start(str(billed_org_id), phone=True)
         except sandbox_limits.SandboxLimitError as exc:
             raise TryError(str(exc), status_code=exc.status_code) from exc
-    elif _free_calls_used(ip, number_key) >= settings.TRY_FREE_PHONE_CALLS:
-        raise TryPhoneSignup()
+    else:
+        dial_id = try_allowance.begin_dial(visitor, number_key, agent_id)
 
     provider = _phone_provider()
     _ensure_preview_org()
@@ -794,16 +842,19 @@ async def phone_call(
         )
     except outbound_call_service.OutboundCallError as exc:
         logger.warning("Phone test call failed agent=%s status=%s", agent_id, exc.status_code)
+        if dial_id:
+            try_allowance.dial_failed(dial_id)  # refused by the provider: a failed dial, nothing used
         raise TryError("Couldn't place the call just now. Try again, or test it in the browser.", status_code=502) from exc
     call_id = str(result.get("call_id") or "")
     if signed_in and call_id:
         get_database()["CallLogs"].update_one({"call_id": call_id}, {"$set": {"billed_org_id": billed_org_id}})
-    if not signed_in:
-        now = _now()
-        rows = [{"key": f"num:{number_key}", "at": now}]
-        if ip:
-            rows.append({"key": f"ip:{_keyed('ip', ip)}", "at": now})
-        _phone_collection().insert_many(rows)
+    if dial_id:
+        if call_id:
+            try_allowance.dial_placed(dial_id, call_id)
+        else:
+            # No call log to follow (a provider that logs at stream start): count
+            # the dial as answered rather than let it be redialled for free.
+            try_allowance.dial_used(dial_id)
     return {
         "call_id": call_id,
         "status": result.get("status") or "ringing",
@@ -816,12 +867,32 @@ async def phone_call(
 _PHONE_DONE = ("completed", "failed", "busy", "no-answer", "no_answer", "canceled", "cancelled", "ended")
 
 
-def phone_status(agent_id: str, preview_token: str, call_id: str) -> dict[str, Any]:
-    """Where the phone test call is: ringing, on the call, or over."""
+def _phone_transcript(doc: dict[str, Any]) -> list[dict[str, str]]:
+    """The call's turns as ``[{role, text}]`` (kept on the call log, see :func:`runtime_event`)."""
+    turns = []
+    for turn in doc.get("transcript_inline") or []:
+        if not isinstance(turn, dict):
+            continue
+        role = "agent" if str(turn.get("role") or "").lower() in ("agent", "assistant", "bot") else "user"
+        text = str(turn.get("text") or "").strip()
+        if text:
+            turns.append({"role": role, "text": text})
+    return turns
+
+
+def phone_status(agent_id: str, preview_token: str, call_id: str, visitor: Any = None) -> dict[str, Any]:
+    """Where the phone test call is: ringing, on the call, or over. Settles the
+    visitor's dial (answered: the free call is used; ended unanswered: a failed
+    dial), and once the call is over carries its transcript."""
+    from app.services import try_allowance
+
     _preview_agent(agent_id, preview_token)
     doc = get_database()["CallLogs"].find_one(
         {"org_id": PREVIEW_ORG_ID, "agent_id": agent_id, "call_id": call_id},
-        {"status": 1, "call_response": 1, "duration": 1, "end_time_utc": 1, "_id": 0},
+        {
+            "status": 1, "call_response": 1, "duration": 1, "end_time_utc": 1, "try_answered_at": 1,
+            "telephony_provider": 1, "transcript_inline": 1, "_id": 0,
+        },
     )
     if not doc:
         raise TryError("That call isn't this agent's.", status_code=404)
@@ -829,9 +900,64 @@ def phone_status(agent_id: str, preview_token: str, call_id: str) -> dict[str, A
     response = str(doc.get("call_response") or "").lower()
     ended = bool(doc.get("end_time_utc")) or status in _PHONE_DONE
     duration = doc.get("duration")
+    dial = try_allowance.settle_call(call_id)
+    answered = (
+        response == "answered"
+        or bool(doc.get("try_answered_at"))
+        or (isinstance(duration, (int, float)) and duration > 0 and status == "completed" and response not in try_allowance._UNANSWERED)
+    )
     return {
         "status": status,
-        "answered": response == "answered" or (isinstance(duration, (int, float)) and duration > 0 and status == "completed"),
+        "answered": answered,
         "ended": ended,
         "seconds": int(duration) if isinstance(duration, (int, float)) else None,
+        "counted": bool(dial and dial.get("state") == "used"),
+        "allowance": try_allowance.allowance(visitor) if visitor is not None else None,
+        "transcript": _phone_transcript(doc) if ended else [],
     }
+
+
+# --- what the voice runtime reports about preview phone calls ----------------------------
+#
+# Preview calls keep no audio and no transcript file. A preview PHONE call keeps
+# its turns on its call log (``transcript_inline``, masked), so the builder can
+# show what was said; the log is removed with the preview agent by
+# ``_sweep_expired`` (a workspace's billed log stays, with its masked turns).
+
+RUNTIME_EVENTS = ("call_answered", "transcript")
+_MAX_PHONE_TURNS = MAX_TRANSCRIPT_TURNS * 2
+
+
+def runtime_event(org_id: str, agent_id: str, call_id: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """``call_answered`` (the call's pipeline started: the phone was picked up)
+    and ``transcript`` (one turn) for a preview agent's phone call."""
+    if org_id != PREVIEW_ORG_ID:
+        return {"error": "Only preview calls report here."}
+    col = get_database()["CallLogs"]
+    query = {"org_id": PREVIEW_ORG_ID, "agent_id": agent_id, "call_id": call_id}
+    log = col.find_one(query, {"transcript_inline": 1, "_id": 0})
+    if log is None:
+        return {"error": "Unknown call."}
+    if name == "call_answered":
+        col.update_one({**query, "try_answered_at": None}, {"$set": {"try_answered_at": _now().isoformat()}})
+        return {"ok": True}
+    role = "agent" if str(args.get("role") or "").lower() in ("agent", "assistant", "bot") else "user"
+    text = re.sub(r"\s+", " ", str(args.get("text") or "")).strip()[: MAX_CHARS * 2]
+    if not text:
+        return {"ok": True}
+    if len(log.get("transcript_inline") or []) >= _MAX_PHONE_TURNS:
+        return {"ok": True}
+    from apps.pii import redact_text
+
+    agent = get_database()["Agents"].find_one({"org_id": PREVIEW_ORG_ID, "agent_id": agent_id}, {"config.demo": 1, "_id": 0})
+    demo = ((agent or {}).get("config") or {}).get("demo") or {}
+    try:
+        keep = calls.published(kb.get(demo.get("kb_version")))
+    except Exception:  # noqa: BLE001 - mask everything when the snapshot can't be read
+        keep = frozenset()
+    text = redact_text(calls.mask_personal(text, keep))
+    col.update_one(
+        query,
+        {"$push": {"transcript_inline": {"role": role, "text": text}}, "$set": {"transcript_source": "preview_phone"}},
+    )
+    return {"ok": True}

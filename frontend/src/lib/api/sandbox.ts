@@ -7,11 +7,16 @@ export interface SandboxLimits {
   enabled: boolean;
   /** Organisations created from this network (IP address). */
   organisations: { limit: number; used: number };
-  agents: { limit: null; used: number };
+  agents: { limit?: null; used: number };
+  /** Call minutes today, every kind of call. */
   test_minutes: { limit: number; used: number; resets_at: string };
+  /** Phone minutes today. */
+  phone_minutes?: { limit: number; used: number; resets_at?: string };
   concurrency: { limit: number; used: number };
+  campaigns?: { running: number; limit: number; max_numbers: number };
+  call_max_seconds?: number;
   languages: string;
-  knowledge_base: { documents: null; max_mb: number; format: string; language: string };
+  knowledge_base: { max_mb: number; documents?: null; format?: string; language?: string };
   contact_lists: { max_mb: number; formats: string[] };
 }
 

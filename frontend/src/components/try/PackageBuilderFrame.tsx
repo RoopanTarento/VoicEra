@@ -68,9 +68,9 @@ export function PackageBuilderFrame({
             <Package className="size-3.5" strokeWidth={2} />
             Package Builder
           </span>
-          <h1 className="text-[30px] font-extrabold leading-[1.1] tracking-[-.7px] text-v-fg">Build from a ready-made package</h1>
+          <h1 className="text-[30px] font-extrabold leading-[1.1] tracking-[-.7px] text-v-fg">Build an agent from a prompt or a package</h1>
           <p className="m-0 max-w-[64ch] text-[14px] font-light text-v-muted-2">
-            Verified knowledge for a public service, set up in four questions. Test it in the browser or on your phone, then save it to Agents.
+            Describe it in a sentence, or start from a package with verified knowledge for a public service. Test it in the browser or on your phone, then save it to Agents.
           </p>
         </div>
         {stage !== "landing" && !live ? (

@@ -51,6 +51,7 @@ from app.services.campaign.runner import campaign_runner_service
 from app.services.campaign.source_sync_factory import get_sync_service
 from app.services.campaign.status_processor import handle_call_terminal
 from app.services import phone_number_service
+from app.services import sandbox_limits
 from app.services.campaign.source_sync import CampaignSourceSyncService
 from app.services.campaign.sources.secure_contacts import SOURCE_TYPE as SECURE_CONTACTS_SOURCE
 from app.services.secure import insights as secure_insights
@@ -154,6 +155,8 @@ def _to_campaign_response(doc: dict[str, Any]) -> CampaignResponse:
         updated_at=doc.get("updated_at"),
         started_at=doc.get("started_at"),
         completed_at=doc.get("completed_at"),
+        paused_reason=doc.get("paused_reason") or None,
+        paused_message=doc.get("paused_message") or None,
     )
 
 
@@ -302,6 +305,11 @@ async def upload_campaign_csv(
         )
     headers = validation.headers or []
     phone_idx = headers.index("phone_number")
+    numbers = sum(1 for row in validation.rows or [] if len(row) > phone_idx and str(row[phone_idx]).strip())
+    try:
+        sandbox_limits.check_campaign_rows(safe_name, numbers)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     entries: list[dict[str, Any]] = []
     members: list[dict[str, Any]] = []
     invalid_rows: list[int] = []
@@ -404,6 +412,11 @@ async def create_campaign(
             status_code=400,
             detail=validation.error.message if validation.error else "Invalid source",
         )
+    if validation.rows is not None:
+        try:
+            sandbox_limits.check_campaign_rows("This contact list", len(validation.rows))
+        except sandbox_limits.SandboxLimitError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
     orchestrator_metadata: dict[str, Any] = {}
     if is_obd:
@@ -585,7 +598,10 @@ async def start_campaign(
     org_id = _require_org(current_user)
     try:
         campaign = repo.get_campaign_for_org(org_id, campaign_id)
+        sandbox_limits.check_campaign_start(org_id, campaign_id)
         await campaign_runner_service.start_campaign(campaign_id)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except CampaignNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -635,7 +651,10 @@ async def resume_campaign(
     org_id = _require_org(current_user)
     try:
         campaign = repo.get_campaign_for_org(org_id, campaign_id)
+        sandbox_limits.check_campaign_start(org_id, campaign_id)
         await campaign_runner_service.resume_campaign(campaign_id)
+    except sandbox_limits.SandboxLimitError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except CampaignNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

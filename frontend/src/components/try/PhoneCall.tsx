@@ -7,7 +7,17 @@ import { RoleCard } from "@/components/try/Ready";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
-import { getPhoneCallStatus, type CallRef, type DemoRole, type PhoneCallStatus } from "@/lib/api/try-agent";
+import { getPhoneCallStatus, type CallRef, type DemoRole, type PhoneCallStatus, type TryAllowance } from "@/lib/api/try-agent";
+
+/** How a phone test call ended: answered or not, and what was said. */
+export interface PhoneOutcome {
+  answered: boolean;
+  status: string;
+  /** Signed out: the free call is now used. */
+  counted: boolean;
+  transcript: { role: "agent" | "user"; text: string }[];
+  allowance: TryAllowance | null;
+}
 
 /** Digits, spaces, dashes and one leading +; at least 10 digits. */
 function looksLikePhone(value: string): boolean {
@@ -49,7 +59,7 @@ export function PhoneStart({
         <div className="flex flex-col gap-1.5">
           <h2 className="m-0 text-[21px] font-semibold tracking-tight">You&apos;ve used your free phone call</h2>
           <p className="m-0 text-[14.5px] font-light leading-relaxed text-white/72">
-            Sign up free to keep calling your own phone. Your agent comes with you, and you get 250 test minutes a day.
+            Sign up free to keep calling your own phone. Your agent comes with you, with 240 call minutes and 60 phone minutes a day.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -126,7 +136,7 @@ export function PhoneLive({
   to: string;
   role: DemoRole;
   maxSeconds: number;
-  onEnded: (seconds: number) => void;
+  onEnded: (seconds: number, outcome: PhoneOutcome) => void;
 }) {
   const [status, setStatus] = useState<PhoneCallStatus | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -152,7 +162,13 @@ export function PhoneLive({
         if (s.ended) {
           done.current = true;
           const fallback = answeredRef.current ? Math.round((Date.now() - answeredRef.current) / 1000) : 0;
-          onEnded(s.seconds ?? fallback);
+          onEnded(s.seconds ?? fallback, {
+            answered: answeredRef.current !== null || s.answered,
+            status: s.status,
+            counted: Boolean(s.counted),
+            transcript: s.transcript ?? [],
+            allowance: s.allowance ?? null,
+          });
         }
       } catch {
         if (!cancelled) setLost(true);
@@ -200,7 +216,13 @@ export function PhoneLive({
             onClick={() => {
               if (done.current) return;
               done.current = true;
-              onEnded(answeredAt ? Math.round((Date.now() - answeredAt) / 1000) : 0);
+              onEnded(answeredAt ? Math.round((Date.now() - answeredAt) / 1000) : 0, {
+                answered: answeredAt !== null,
+                status: status?.status ?? "unknown",
+                counted: Boolean(status?.counted),
+                transcript: status?.transcript ?? [],
+                allowance: status?.allowance ?? null,
+              });
             }}
           >
             <PhoneOff className="size-4" strokeWidth={1.9} />

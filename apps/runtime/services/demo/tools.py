@@ -48,6 +48,74 @@ def keeps_no_recordings(agent: dict[str, Any] | None) -> bool:
     return bool(demo and demo.get("preview"))
 
 
+def keeps_phone_transcript(agent: dict[str, Any] | None) -> bool:
+    """A preview agent on a phone call: its turns go to the API (kept masked on
+    the call log, removed with the preview agent) so the builder can show what
+    was said. Browser preview calls keep nothing (the browser has the turns)."""
+    return keeps_no_recordings(agent) and str((agent or {}).get("agent_category") or "") == "telephony"
+
+
+class PreviewPhoneRelay:
+    """Reports a preview phone call to the API (``POST /try/runtime/tool``):
+    ``call_answered`` once its pipeline starts (the phone was picked up) and
+    each ``transcript`` turn. Posts run in the background, in order, and never
+    hold up the call."""
+
+    def __init__(self, *, org_id: str, agent_id: str, call_id: str) -> None:
+        self.org_id = org_id
+        self.agent_id = agent_id
+        self.call_id = call_id
+        self._lock = asyncio.Lock()
+        self._tasks: set[asyncio.Task] = set()
+
+    async def _post(self, name: str, args: dict[str, Any]) -> None:
+        base = (os.getenv("API_BASE_URL") or "http://localhost:8000/api/v1").rstrip("/")
+        payload = {"org_id": self.org_id, "agent_id": self.agent_id, "call_id": self.call_id, "name": name, "args": args}
+        headers = {"X-API-Key": os.getenv("INTERNAL_API_KEY", ""), "Accept": "application/json"}
+        async with self._lock:
+            try:
+                async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+                    response = await client.post(f"{base}/try/runtime/tool", json=payload, headers=headers)
+                response.raise_for_status()
+            except httpx.HTTPError as exc:
+                logger.warning("Preview call report {} failed call_id={}: {}", name, self.call_id, type(exc).__name__)
+
+    def send(self, name: str, args: dict[str, Any] | None = None) -> asyncio.Task:
+        task = asyncio.get_running_loop().create_task(self._post(name, args or {}))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return task
+
+    def answered(self) -> asyncio.Task:
+        return self.send("call_answered")
+
+    def turn(self, role: str, text: str) -> asyncio.Task | None:
+        text = (text or "").strip()
+        return self.send("transcript", {"role": role, "text": text}) if text else None
+
+    async def drain(self) -> None:
+        if self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+
+
+def register_preview_phone_transcript(
+    user_aggregator: Any, assistant_aggregator: Any, *, agent: dict[str, Any], org_id: str, call_id: str
+) -> PreviewPhoneRelay:
+    relay = PreviewPhoneRelay(org_id=org_id, agent_id=str(agent.get("agent_id") or ""), call_id=call_id)
+
+    @user_aggregator.event_handler("on_user_turn_stopped")
+    async def on_user_turn_stopped(aggregator: Any, strategy: Any, message: Any) -> None:
+        relay.turn("user", getattr(message, "content", "") or "")
+
+    @assistant_aggregator.event_handler("on_assistant_turn_stopped")
+    async def on_assistant_turn_stopped(aggregator: Any, message: Any) -> None:
+        relay.turn("agent", getattr(message, "content", "") or "")
+
+    relay.answered()
+    logger.info("Preview phone transcript relay enabled call_id={}", call_id)
+    return relay
+
+
 class DemoToolClient:
     """Posts tool calls for one call to the API and keeps the prompt's state block current."""
 

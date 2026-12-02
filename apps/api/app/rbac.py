@@ -252,6 +252,12 @@ ROUTE_POLICY: dict[tuple[str, str], str] = {
     ("POST", f"{_P}/try/phone"): PUBLIC,
     ("POST", f"{_P}/try/phone/status"): PUBLIC,
     ("POST", f"{_P}/try/phone/workspace"): "agents:write",
+    # visitor allowances (signed out) and carrying a visitor's agents into the account
+    ("GET", f"{_P}/try/allowance"): PUBLIC,
+    ("POST", f"{_P}/try/claim"): "agents:write",
+    # "Request a callback" for providers VoicEra doesn't provide (any signed-in member)
+    ("POST", f"{_P}/integrations/callback-requests"): AUTHENTICATED,
+    ("GET", f"{_P}/integrations/callback-requests/mine"): AUTHENTICATED,
     ("GET", f"{_P}/sandbox/limits"): AUTHENTICATED,
     ("POST", f"{_P}/users/login-code"): PUBLIC,
     ("POST", f"{_P}/users/login-code/verify"): PUBLIC,
@@ -390,6 +396,10 @@ ROUTE_POLICY: dict[tuple[str, str], str] = {
     ("POST", f"{_P}/platform/adopters/{{org_id}}/revoke-key"): PLATFORM,
     ("POST", f"{_P}/platform/master-key/rewrap"): PLATFORM,
     ("GET", f"{_P}/platform/audit"): PLATFORM,
+    ("GET", f"{_P}/platform/callback-requests"): PLATFORM,
+    ("GET", f"{_P}/platform/callback-requests/summary"): PLATFORM,
+    ("GET", f"{_P}/platform/callback-requests/export.csv"): PLATFORM,
+    ("PATCH", f"{_P}/platform/callback-requests/{{request_id}}"): PLATFORM,
 }
 
 

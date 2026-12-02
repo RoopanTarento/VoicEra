@@ -1,14 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, Clock, MessageSquare, Phone, Settings, User } from "lucide-react";
+import { CheckCircle2, Clock, Phone, Settings, User } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { StartStep } from "@/components/wizard/StartStep";
-import { QuickAgentFlow } from "@/components/wizard/QuickAgentFlow";
-import { Spinner } from "@/components/ui/Spinner";
-import { listAgents } from "@/lib/api-client";
 import { AgentBasicsStep } from "@/components/wizard/AgentBasicsStep";
 import { LanguageProvidersStep } from "@/components/wizard/LanguageProvidersStep";
 import { DeliveryStep } from "@/components/wizard/DeliveryStep";
@@ -19,7 +14,6 @@ import { SectionNav, type SectionNavItem } from "@/components/wizard/SectionNav"
 import { useToast } from "@/components/ui/useToast";
 import { RequirePermission } from "@/components/PermissionsProvider";
 import { AgentForm, DEFAULT_FORM } from "@/lib/wizard-data";
-import type { AgentUseCase } from "@/lib/api-types";
 import { PromptModule } from "@/lib/prompt-modules";
 import { useSyncCustomVariables } from "@/lib/use-sync-custom-variables";
 import { activeLanguageStack, allLanguageStacksReady } from "@/lib/language-stacks";
@@ -27,7 +21,6 @@ import { useLanguageStackDefaults } from "@/lib/use-language-stack-defaults";
 import { useWizardCatalogs } from "@/lib/use-wizard-catalogs";
 
 const STEPS: SectionNavItem[] = [
-  { id: "start", title: "Setup", subtitle: "Pick a use case", icon: MessageSquare },
   { id: "agent", title: "Agent", subtitle: "Name, greeting & prompt", icon: User },
   { id: "language", title: "Engine", subtitle: "STT · LLM · TTS", icon: Settings },
   { id: "delivery", title: "Delivery", subtitle: "Select provider", icon: Phone },
@@ -42,10 +35,9 @@ const NEXT_LABEL: Record<string, string> = {
   "call-details": "Next — review",
 };
 
-/** Setup (and template gallery) are chooser layouts — use the full main column
- * on desktop. Form steps stay narrower for readable line length. */
-function wizardContentWidthClass(stepId: string): string {
-  return stepId === "start" ? "" : "max-w-3xl";
+/** Form steps stay narrow for a readable line length. */
+function wizardContentWidthClass(): string {
+  return "max-w-3xl";
 }
 
 export default function AgentCreationPage() {
@@ -56,53 +48,9 @@ export default function AgentCreationPage() {
   );
 }
 
-/** An organisation's first agent gets the short guided flow (department →
- * schemes → agent → language); from the second agent on it's the full
- * wizard. ?quick=1 asks for the short flow anyway, ?full=1 for the wizard. */
+/** Start from scratch: the full wizard, for any kind of agent (the
+ * scheme-discovery quick flow is gone; the Package Builder is the guided way). */
 function FlowChooser() {
-  const [flow, setFlow] = useState<"checking" | "quick" | "full">("checking");
-  const [firstAgent, setFirstAgent] = useState(false);
-  const { notify, toastNode } = useToast();
-
-  useEffect(() => {
-    let cancelled = false;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("quick") === "1") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reading the URL once on mount
-      setFlow("quick");
-      return;
-    }
-    const wantsFull = params.get("full") === "1";
-    (wantsFull ? Promise.resolve(null) : listAgents())
-      .then((agents) => {
-        if (cancelled) return;
-        const none = Boolean(agents && agents.length === 0);
-        setFirstAgent(none);
-        setFlow(none ? "quick" : "full");
-      })
-      .catch(() => {
-        if (!cancelled) setFlow("full");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (flow === "checking") {
-    return (
-      <div className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-v-muted">
-        <Spinner light={false} /> Getting ready…
-      </div>
-    );
-  }
-  if (flow === "quick") {
-    return (
-      <>
-        <QuickAgentFlow onNotify={notify} firstAgent={firstAgent} />
-        {toastNode}
-      </>
-    );
-  }
   return <AgentCreation />;
 }
 
@@ -144,14 +92,6 @@ function AgentCreation() {
     if (idx >= 0) setStep(idx);
   };
 
-  // The Agent step's use-case row opens pre-set to this (a scheme intent or
-  // the city survey), so the user only picks the schemes or survey and asks
-  // for the agent to be written.
-  const pickUseCase = (useCase: AgentUseCase) => {
-    setForm((f) => ({ ...f, useCase }));
-    jumpTo("agent");
-  };
-
   const insertModule = (m: PromptModule) => {
     setForm((f) => ({
       ...f,
@@ -161,8 +101,8 @@ function AgentCreation() {
 
   const languageProvidersReady = form.langs.length > 0 && allLanguageStacksReady(form);
 
-  const currentId = STEPS[step]?.id ?? "start";
-  const showFooter = currentId !== "start" && currentId !== "review";
+  const currentId = STEPS[step]?.id ?? "agent";
+  const showFooter = currentId !== "review";
 
   const canAdvance =
     (currentId !== "agent" || Boolean(form.name)) &&
@@ -196,7 +136,7 @@ function AgentCreation() {
           <main> itself, since that would clip the top/bottom bars' bleed. */}
       <div data-wizard-scroll className="scrollbar-hide flex min-h-0 flex-1 overflow-y-auto py-6">
         <div
-          className={`mx-auto flex w-full flex-col gap-8 ${wizardContentWidthClass(currentId)}`}
+          className={`mx-auto flex w-full flex-col gap-8 ${wizardContentWidthClass()}`}
         >
           {catalogs.error ? (
             <div className="rounded-v-md border border-v-danger-line bg-v-danger-pale px-4 py-3 text-sm text-v-danger">
@@ -204,25 +144,7 @@ function AgentCreation() {
             </div>
           ) : null}
 
-          {currentId === "start" ? (
-            <>
-              <Link
-                href="/agent-creation?quick=1"
-                className="flex items-center justify-between gap-3 rounded-v-md border border-v-line bg-v-pale/40 px-4 py-3 transition-colors hover:border-v-accent"
-              >
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-[13.5px] font-semibold text-v-fg">Quick scheme agent</span>
-                  <span className="text-[12.5px] text-v-muted">
-                    Four steps: schemes, your agent, language, ready. Every technical setting gets a sensible default.
-                  </span>
-                </span>
-                <ArrowRight className="size-4 shrink-0 text-v-accent" strokeWidth={2} />
-              </Link>
-              <StartStep onStartScratch={() => setStep(1)} onPickUseCase={pickUseCase} />
-            </>
-          ) : null}
-
-          {catalogs.loading && currentId !== "start" ? (
+          {catalogs.loading ? (
             <div className="text-sm text-v-muted">Loading provider catalogs…</div>
           ) : null}
 
@@ -264,7 +186,7 @@ function AgentCreation() {
       {showFooter ? (
         <div className="-mx-[34px] -mb-[30px] flex shrink-0 border-t border-v-line bg-white px-[34px] py-5">
           <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-4">
-            <Button variant="ghost" onClick={() => setStep((s) => Math.max(0, s - 1))}>
+            <Button variant="ghost" onClick={() => (step === 0 ? router.push("/new-agent") : setStep((s) => Math.max(0, s - 1)))}>
               Back
             </Button>
             <span className="flex flex-1 flex-wrap items-center justify-end gap-4">

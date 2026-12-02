@@ -1068,6 +1068,9 @@ class CampaignResponse(BaseModel):
     updated_at: Optional[str] = None
     started_at: Optional[str] = None
     completed_at: Optional[str] = None
+    # "sandbox_daily_limit" when the sandbox paused it for today's minutes, "user" when paused by hand.
+    paused_reason: Optional[str] = None
+    paused_message: Optional[str] = None
 
 
 class CampaignCsvUploadResponse(BaseModel):
