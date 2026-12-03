@@ -38,8 +38,11 @@ import {
 import type { AuthCatalog, AuthProviderCatalog, CatalogPairField } from "@/lib/catalog-types";
 import { AUTH_KIND_ORDER, formatProviderTypeLabel, humanizeFieldKey, secretFieldNames } from "@/lib/catalog-utils";
 
-/** On the sandbox these come with every workspace (Plivo for phone tests). */
-const SANDBOX_PROVIDED = new Set<string>([...FIXED_STACK.map((s) => s.providerId), "plivo"]);
+/** On the sandbox these come with every workspace (the fixed AI stack). */
+const SANDBOX_PROVIDED = new Set<string>(FIXED_STACK.map((s) => s.providerId));
+/** On the sandbox, organisations connect these themselves (their own Plivo
+ * account, for their own numbers and campaigns): Connect / Manage as usual. */
+const SELF_CONNECT = new Set<string>(["plivo"]);
 
 function callbackKind(entry: AuthProviderCatalog): CallbackKind {
   const kinds = entry.kinds ?? [];
@@ -679,7 +682,7 @@ export function Integrations({
         <h1 className="text-3xl font-semibold tracking-tight">Integrations</h1>
         <p className="max-w-2xl text-sm font-light leading-relaxed text-v-muted">
           {sandbox
-            ? "Your sandbox runs on one fixed stack, ready to use. Want another provider? Request a demo and the VoicEra team will show it working with your agents."
+            ? "Your sandbox runs on one fixed AI stack, ready to use. Connect your own Plivo account for your numbers and campaigns. Want another provider? Request a demo and the VoicEra team will show it working with your agents."
             : "Connect API providers to enable speech recognition, voice synthesis, and language models."}
         </p>
       </div>
@@ -688,11 +691,11 @@ export function Integrations({
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <h2 className="font-mono text-[10px] uppercase tracking-[.16em] text-v-muted">Provided by your sandbox</h2>
-            <Badge tone="accent">4</Badge>
+            <Badge tone="accent">{FIXED_STACK.length}</Badge>
           </div>
           <div className="overflow-hidden rounded-v-md border border-v-line bg-white">
             <div className="divide-y divide-v-line">
-              {[...FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })), { key: "plivo", kind: "Telephony", name: "Plivo", role: "Phone calls" }].map((p) => (
+              {FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })).map((p) => (
                 <div key={p.key} className="flex items-center justify-between gap-3 px-4 py-3.5">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/10">
@@ -850,7 +853,7 @@ export function Integrations({
                             </div>
                           </div>
                         </div>
-                        {sandbox && !connected ? (
+                        {sandbox && !connected && !SELF_CONNECT.has(entry.providerId) ? (
                           SANDBOX_PROVIDED.has(entry.providerId) ? (
                             <span className="text-xs font-medium text-emerald-600">Provided by sandbox</span>
                           ) : requested.has(entry.providerId) ? (
@@ -950,16 +953,20 @@ export function Integrations({
                       key={entry.providerId}
                       type="button"
                       onClick={() =>
-                        sandbox
+                        sandbox && !SELF_CONNECT.has(entry.providerId)
                           ? !SANDBOX_PROVIDED.has(entry.providerId) && !requested.has(entry.providerId) && setCallbackFor(entry)
                           : setSelected(entry)
                       }
-                      disabled={sandbox ? SANDBOX_PROVIDED.has(entry.providerId) || requested.has(entry.providerId) : !canEdit}
+                      disabled={
+                        sandbox && !SELF_CONNECT.has(entry.providerId)
+                          ? SANDBOX_PROVIDED.has(entry.providerId) || requested.has(entry.providerId)
+                          : !canEdit
+                      }
                       className="group flex cursor-pointer flex-col gap-2 rounded-v-md border border-v-line bg-white p-4 text-left transition-shadow hover:shadow-[0_4px_16px_rgba(11,11,12,0.08)] disabled:cursor-default disabled:hover:shadow-none"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-medium text-v-fg">{name}</span>
-                        {sandbox ? (
+                        {sandbox && !SELF_CONNECT.has(entry.providerId) ? (
                           SANDBOX_PROVIDED.has(entry.providerId) ? (
                             <span className="rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-emerald-600">Provided</span>
                           ) : requested.has(entry.providerId) ? (
