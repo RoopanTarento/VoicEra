@@ -248,7 +248,7 @@ export default function SandboxPage() {
             }
           />
           <LimitCard icon={Hourglass} label="Longest call" value={String(callMin)} unit="minutes" note="A call ends on its own at this length." />
-          <LimitCard icon={Languages} label="Languages" value={limits.languages} unit="languages" note="Including every scheduled Indian language." />
+          <LimitCard icon={Languages} label="Languages" value={limits.languages} unit="languages" note="Indian languages, from listening to speaking." />
           <LimitCard
             icon={BookOpen}
             label="Knowledge base"

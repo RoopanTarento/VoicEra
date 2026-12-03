@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Check, PhoneCall } from "lucide-react";
+import { Check, Presentation } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogHeader } from "@/components/ui/Dialog";
 import { Input, Label, Textarea } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
 import { requestCallback, type CallbackKind } from "@/lib/api/callbacks";
 
-/** Asks the VoicEra team to get in touch about one provider the sandbox doesn't provide. */
+/** Asks the VoicEra team for a demo of one provider the sandbox doesn't include
+ * (stored as a callback request: POST /integrations/callback-requests). */
 export function CallbackModal({
   providerId,
   providerName,
@@ -55,8 +56,8 @@ export function CallbackModal({
   return (
     <Dialog open onClose={onClose} widthClassName="max-w-lg">
       <DialogHeader
-        title={sent ? "Request sent" : `Request a callback · ${providerName}`}
-        subtitle={sent ? undefined : "The sandbox runs on a fixed stack. The VoicEra team will contact you about this provider."}
+        title={sent ? "Demo requested" : `Request a demo · ${providerName}`}
+        subtitle={sent ? undefined : `The sandbox runs on a fixed stack. We'll show you ${providerName} working with your agents.`}
         onClose={onClose}
       />
       {sent ? (
@@ -64,7 +65,7 @@ export function CallbackModal({
           <span className="flex size-11 items-center justify-center rounded-full bg-v-pale text-v-accent">
             <Check className="size-5" strokeWidth={2.4} />
           </span>
-          <p className="m-0 max-w-[40ch] text-[14px] text-v-muted-2">The VoicEra team will get in touch about setting {providerName} up for your organisation.</p>
+          <p className="m-0 max-w-[40ch] text-[14px] text-v-muted-2">The VoicEra team will be in touch to set up a demo of {providerName} with your agents.</p>
           <Button onClick={onClose}>Done</Button>
         </div>
       ) : (
@@ -76,7 +77,7 @@ export function CallbackModal({
           }}
         >
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="callback-note">What would you use it for? (optional)</Label>
+            <Label htmlFor="callback-note">What would you like to see? (optional)</Label>
             <Textarea
               id="callback-note"
               rows={3}
@@ -87,7 +88,7 @@ export function CallbackModal({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="callback-phone">A phone number to call you on (optional)</Label>
+            <Label htmlFor="callback-phone">A number to reach you on (optional)</Label>
             <Input
               id="callback-phone"
               type="tel"
@@ -106,8 +107,8 @@ export function CallbackModal({
               Cancel
             </Button>
             <Button type="submit" disabled={sending || !phoneOk}>
-              {sending ? <Spinner /> : <PhoneCall className="size-4" strokeWidth={2} />}
-              Request a callback
+              {sending ? <Spinner /> : <Presentation className="size-4" strokeWidth={2} />}
+              Request a demo
             </Button>
           </div>
         </form>

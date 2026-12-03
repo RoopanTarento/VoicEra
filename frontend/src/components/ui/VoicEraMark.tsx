@@ -1,7 +1,7 @@
 /**
  * Brand mark used on the sign-in hero and app sidebar.
- * Shared asset: /public/voicera-logo.png. ``white`` is the one-colour mark for
- * dark surfaces (as on sandbox.voicera.world).
+ * Shared asset: /public/voicera-logo.png, drawn in one colour: black on light
+ * surfaces, white (``white``) on dark ones (as on sandbox.voicera.world).
  */
 export function LogoMark({
   size = 42,
@@ -19,7 +19,7 @@ export function LogoMark({
       alt="VoicEra"
       width={size}
       height={size}
-      className={`shrink-0 object-contain ${white ? "brightness-0 invert" : ""} ${className}`.trim()}
+      className={`shrink-0 object-contain ${white ? "brightness-0 invert" : "brightness-0"} ${className}`.trim()}
       draggable={false}
     />
   );

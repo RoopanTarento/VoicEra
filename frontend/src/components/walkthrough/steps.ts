@@ -10,7 +10,7 @@ export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     page: "/dashboard",
     presentation: "intro",
     title: "Your sandbox is ready.",
-    body: "VoicEra builds voice agents that answer citizens over a phone call, in 22+ Indian languages. This tour takes about forty seconds; replay it any time from Walkthrough in the rail.",
+    body: "VoicEra builds voice agents that answer citizens over a phone call, in 11 Indian languages. This tour takes about forty seconds; replay it any time from Walkthrough in the rail.",
   },
   {
     id: "sidebar-rail",

@@ -199,6 +199,6 @@ def test_limits_endpoint_shows_every_limit_with_this_workspaces_use(client, secu
     assert body["concurrency"] == {"limit": 5, "used": 0}
     assert body["campaigns"] == {"running": 0, "limit": 1, "max_numbers": 10}
     assert body["call_max_seconds"] == 180 and body["enabled"] is True
-    assert body["languages"] == "22+"
+    assert body["languages"] == "11"
     assert body["knowledge_base"]["max_mb"] == 25 and body["knowledge_base"]["language"] == "English"
     assert body["contact_lists"]["max_mb"] == 5

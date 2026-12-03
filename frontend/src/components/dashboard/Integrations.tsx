@@ -8,7 +8,7 @@ import {
   EyeOff,
   Mic,
   Phone,
-  PhoneCall,
+  Presentation,
   Plug,
   Plus,
   Save,
@@ -528,7 +528,7 @@ export function Integrations({
   const [saving, setSaving] = useState(false);
   // Connecting, changing and disconnecting providers: integrations:write.
   const canEdit = usePermissions().can("integrations:write");
-  // The sandbox runs on a fixed stack: other providers get "Request a callback" instead of Connect.
+  // The sandbox runs on a fixed stack: other providers get "Request a demo" instead of Connect.
   const [sandbox, setSandbox] = useState(false);
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [callbackFor, setCallbackFor] = useState<ProviderEntry | null>(null);
@@ -679,7 +679,7 @@ export function Integrations({
         <h1 className="text-3xl font-semibold tracking-tight">Integrations</h1>
         <p className="max-w-2xl text-sm font-light leading-relaxed text-v-muted">
           {sandbox
-            ? "Your sandbox runs on one fixed stack, ready to use. Want another provider? Request a callback and the VoicEra team will get in touch."
+            ? "Your sandbox runs on one fixed stack, ready to use. Want another provider? Request a demo and the VoicEra team will show it working with your agents."
             : "Connect API providers to enable speech recognition, voice synthesis, and language models."}
         </p>
       </div>
@@ -856,12 +856,12 @@ export function Integrations({
                           ) : requested.has(entry.providerId) ? (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-v-muted">
                               <Check className="size-3.5" strokeWidth={2.2} />
-                              Callback requested
+                              Demo requested
                             </span>
                           ) : (
                             <Button variant="ghost" size="sm" onClick={() => setCallbackFor(entry)}>
-                              <PhoneCall className="size-3.5" strokeWidth={1.75} />
-                              Request a callback
+                              <Presentation className="size-3.5" strokeWidth={1.75} />
+                              Request a demo
                             </Button>
                           )
                         ) : canEdit ? (
@@ -969,8 +969,8 @@ export function Integrations({
                             </span>
                           ) : (
                             <span className="flex items-center gap-1 rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-v-accent">
-                              <PhoneCall className="size-3.5" strokeWidth={1.75} />
-                              Request a callback
+                              <Presentation className="size-3.5" strokeWidth={1.75} />
+                              Request a demo
                             </span>
                           )
                         ) : canEdit ? (

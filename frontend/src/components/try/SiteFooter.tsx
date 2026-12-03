@@ -19,7 +19,7 @@ export function SiteFooter() {
               <span className="text-[21px] font-semibold tracking-tight">VoicEra</span>
             </a>
             <p className="m-0 text-[14px] font-light leading-relaxed text-white/65">
-              Enabling a voice-first future for governance. Open source, in every scheduled Indian language.
+              Enabling a voice-first future for governance. Open source, in 11 Indian languages.
             </p>
             <Ai4iInitiative />
           </div>

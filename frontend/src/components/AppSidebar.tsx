@@ -137,7 +137,7 @@ export function AppSidebar() {
             items: [
               { key: "platform-adopters", label: "Adopters", path: "/platform/adopters", icon: Building2 },
               { key: "platform-audit", label: "Platform audit", path: "/platform/audit", icon: ScrollText },
-              { key: "platform-callbacks", label: "Callback requests", path: "/platform/callbacks", icon: PhoneCall },
+              { key: "platform-callbacks", label: "Demo requests", path: "/platform/callbacks", icon: PhoneCall },
             ].map(({ key, label, path, icon: Icon }) => ({
               key,
               label,

@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 ORGS = "Organizations"
 CALLS = "CallLogs"
-LANGUAGES_LABEL = "22+"
+LANGUAGES_LABEL = "11"
 # A call with no end time older than this is treated as stale (the runtime
 # missed its hangup), so it doesn't hold a concurrency slot or count minutes forever.
 STALE_CALL = timedelta(hours=2)

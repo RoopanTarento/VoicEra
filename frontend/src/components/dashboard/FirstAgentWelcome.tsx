@@ -12,7 +12,7 @@ export function FirstAgentWelcome({ orgName, canBuild }: { orgName?: string; can
         </span>
         <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-.7px] text-v-fg">Build your first agent</h1>
         <p className="m-0 max-w-[66ch] text-[15px] font-light leading-relaxed text-v-muted-2">
-          A voice agent answers citizens over a phone call or in the browser, in any of 22+ Indian languages. Start from a
+          A voice agent answers citizens over a phone call or in the browser, in any of 11 Indian languages. Start from a
           sentence or a ready-made package, or set every detail yourself.
         </p>
       </div>

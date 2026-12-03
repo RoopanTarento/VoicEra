@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   title: "VoicEra",
   description: "VoicEra",
   icons: {
-    icon: "/voicera-logo.png",
+    icon: "/voicera-logo-black.png",
   },
 };
 

@@ -62,7 +62,7 @@ export default function CallbackRequestsPage() {
       setRows(list.items);
       setError("");
     } catch (err) {
-      setError(errorText(err, "Couldn't load callback requests."));
+      setError(errorText(err, "Couldn't load demo requests."));
     } finally {
       setLoading(false);
     }
@@ -81,7 +81,7 @@ export default function CallbackRequestsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `voicera-callback-requests-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `voicera-demo-requests-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -107,7 +107,7 @@ export default function CallbackRequestsPage() {
   if (loaded && !allowed) {
     return (
       <main className="flex w-full flex-col gap-6">
-        <SecureHeader title="Callback requests" description="Sandbox organisations asking about providers outside the fixed stack." />
+        <SecureHeader title="Demo requests" description="Sandbox organisations asking for a demo of a provider outside the fixed stack." />
         <EmptyState icon={<PhoneCall className="size-8" strokeWidth={1.5} />} title="Platform admins only" body="This area is for the VoicEra platform team." />
       </main>
     );
@@ -116,8 +116,8 @@ export default function CallbackRequestsPage() {
   return (
     <main className="flex w-full flex-col gap-6">
       <SecureHeader
-        title="Callback requests"
-        description="Sandbox organisations asking about a speech, voice, language model or telephony provider outside the fixed stack. Phone numbers are stored masked."
+        title="Demo requests"
+        description="Sandbox organisations asking for a demo of a speech, voice, language model or telephony provider outside the fixed stack. Phone numbers are stored masked."
         actions={
           <>
             <Button variant="outline" onClick={() => void load()}>
@@ -209,9 +209,9 @@ export default function CallbackRequestsPage() {
       </div>
 
       {loading && rows.length === 0 ? (
-        <Loading label="Loading callback requests" />
+        <Loading label="Loading demo requests" />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<PhoneCall className="size-8" strokeWidth={1.5} />} title="No callback requests" body="They appear here when a sandbox organisation asks about a provider." />
+        <EmptyState icon={<PhoneCall className="size-8" strokeWidth={1.5} />} title="No demo requests" body="They appear here when a sandbox organisation asks for a demo of a provider." />
       ) : (
         <TableShell minWidth={960}>
           <thead>
