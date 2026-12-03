@@ -5,13 +5,15 @@ the checks that hold it to that.
   sign-up as a keyed hash (``signup_ip_hash`` on the organisation), never as
   the address itself.
 * Agents: no limit.
-* Test minutes: SANDBOX_TEST_MINUTES_PER_DAY per organisation, every call
-  type. The day starts at midnight India time (SANDBOX_DAY_UTC_OFFSET_MINUTES).
-  Checked before a call starts; a call already running isn't cut off by it.
-* Phone minutes: SANDBOX_PHONE_MINUTES_PER_DAY of telephony calls per
-  organisation (workspace phone tests count through ``billed_org_id``). Checked
-  before every phone call the organisation places; a campaign that runs out
-  pauses (``paused_reason: sandbox_daily_limit``) instead of failing contacts.
+* Browser minutes: SANDBOX_TEST_MINUTES_PER_DAY of browser (web) calls per
+  organisation (Package Builder browser tests count through ``billed_org_id``).
+  Checked before every browser call starts; a call already running isn't cut
+  off by it. The day starts at midnight India time (SANDBOX_DAY_UTC_OFFSET_MINUTES).
+* Phone minutes: SANDBOX_PHONE_MINUTES_PER_DAY of telephony calls (outbound,
+  inbound, campaign) per organisation, separate from the browser minutes
+  (Package Builder phone tests count through ``billed_org_id``). Checked before
+  every phone call; a campaign that runs out pauses (``paused_reason:
+  sandbox_daily_limit``) instead of failing contacts.
 * Call length: SANDBOX_MAX_CALL_SECONDS. The voice runtime ends a call at the
   agent's ``behaviour.call_timeout_seconds``; the agent config the runtime
   fetches is clamped to this (:func:`clamp_call_seconds`).
@@ -146,13 +148,14 @@ def _is_open(doc: dict[str, Any], now: datetime) -> bool:
     return bool(started and now - started < STALE_CALL)
 
 
-def usage_seconds_today(org_id: str, now: datetime | None = None) -> float:
-    """Call seconds today: finished calls' durations plus the running time of open ones."""
+def _seconds_today(org_id: str, call_type: dict[str, Any], now: datetime | None = None) -> float:
+    """Seconds today of the organisation's calls matching ``call_type``: finished
+    calls' durations plus the running time of open ones."""
     now = now or _now()
     since = day_start(now)
     total = 0.0
     for doc in get_database()[CALLS].find(
-        {**_org_calls(org_id), "start_time_utc": {"$gte": since.isoformat()}},
+        {**_org_calls(org_id), "call_type": call_type, "start_time_utc": {"$gte": since.isoformat()}},
         {"duration": 1, "start_time_utc": 1, "end_time_utc": 1, "status": 1, "_id": 0},
     ):
         duration = doc.get("duration")
@@ -163,25 +166,16 @@ def usage_seconds_today(org_id: str, now: datetime | None = None) -> float:
             if started:
                 total += max(0.0, (now - started).total_seconds())
     return total
+
+
+def browser_seconds_today(org_id: str, now: datetime | None = None) -> float:
+    """Browser (web) call seconds today."""
+    return _seconds_today(org_id, {"$eq": "web"}, now)
 
 
 def phone_seconds_today(org_id: str, now: datetime | None = None) -> float:
     """Telephony call seconds today (every call type except browser calls)."""
-    now = now or _now()
-    since = day_start(now)
-    total = 0.0
-    for doc in get_database()[CALLS].find(
-        {**_org_calls(org_id), "call_type": {"$ne": "web"}, "start_time_utc": {"$gte": since.isoformat()}},
-        {"duration": 1, "start_time_utc": 1, "end_time_utc": 1, "status": 1, "_id": 0},
-    ):
-        duration = doc.get("duration")
-        if isinstance(duration, (int, float)) and duration > 0:
-            total += float(duration)
-        elif _is_open(doc, now):
-            started = _parse(doc.get("start_time_utc"))
-            if started:
-                total += max(0.0, (now - started).total_seconds())
-    return total
+    return _seconds_today(org_id, {"$ne": "web"}, now)
 
 
 def concurrency_limit() -> int:
@@ -210,19 +204,21 @@ def _exempt(org_id: str) -> bool:
 
 
 def check_daily_minutes(org_id: str, *, phone: bool = False) -> None:
-    """Refuse when the organisation used today's call minutes (and, for a phone
-    call, today's phone minutes)."""
+    """Refuse when the organisation used today's browser minutes (a browser
+    call) or today's phone minutes (a phone call). The two are separate."""
     if not enabled() or not org_id or _exempt(org_id):
         return
-    minutes = settings.SANDBOX_TEST_MINUTES_PER_DAY
-    if minutes > 0 and usage_seconds_today(org_id) >= minutes * 60:
-        raise SandboxLimitError(
-            f"Your organisation has used today's {minutes} test minutes. They reset at midnight India time.",
-            status_code=429,
-            code="test_minutes",
-        )
+    if not phone:
+        minutes = settings.SANDBOX_TEST_MINUTES_PER_DAY
+        if minutes > 0 and browser_seconds_today(org_id) >= minutes * 60:
+            raise SandboxLimitError(
+                f"Your organisation has used today's {minutes} browser test minutes. They reset at midnight India time.",
+                status_code=429,
+                code="test_minutes",
+            )
+        return
     phone_minutes = settings.SANDBOX_PHONE_MINUTES_PER_DAY
-    if phone and phone_minutes > 0 and phone_seconds_today(org_id) >= phone_minutes * 60:
+    if phone_minutes > 0 and phone_seconds_today(org_id) >= phone_minutes * 60:
         raise SandboxLimitError(
             f"Your organisation has used today's {phone_minutes} phone minutes. They reset at midnight India time.",
             status_code=429,
@@ -231,8 +227,8 @@ def check_daily_minutes(org_id: str, *, phone: bool = False) -> None:
 
 
 def check_call_start(org_id: str, *, concurrency: bool = True, phone: bool = False) -> None:
-    """Refuse a new call when the organisation used today's minutes (phone
-    calls: also today's phone minutes) or has the maximum number of calls
+    """Refuse a new call when the organisation used today's minutes for its
+    kind (browser or ``phone``) or has the maximum number of calls
     running. Campaigns pass ``concurrency=False``: their dispatcher already
     holds a concurrency slot for the call."""
     if not enabled() or not org_id or _exempt(org_id):
@@ -365,7 +361,7 @@ def summary(org_id: str, ip: str | None) -> dict[str, Any]:
     now = _now()
     start = day_start(now)
     resets_at = (start + timedelta(days=1)).isoformat()
-    used_seconds = usage_seconds_today(org_id, now) if org_id else 0.0
+    used_seconds = browser_seconds_today(org_id, now) if org_id else 0.0
     phone_seconds = phone_seconds_today(org_id, now) if org_id else 0.0
     agents = get_database()["Agents"].count_documents({"org_id": org_id, "archived": {"$ne": True}}) if org_id else 0
     running = active_campaigns(org_id) if org_id else 0

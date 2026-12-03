@@ -56,7 +56,7 @@ def test_phone_minutes_count_telephony_calls_only(client, secure_db):
     _log(secure_db, "pm1", 50 * 60, call_type="web")
     _log(secure_db, "voicera-preview", 31 * 60, billed_org_id="pm1")  # a workspace phone test
     assert sandbox_limits.phone_seconds_today("pm1") == 61 * 60
-    assert sandbox_limits.usage_seconds_today("pm1") == 111 * 60
+    assert sandbox_limits.browser_seconds_today("pm1") == 50 * 60
     sandbox_limits.check_call_start("pm1")  # a browser call: phone minutes don't apply
     with pytest.raises(sandbox_limits.SandboxLimitError) as refused:
         sandbox_limits.check_call_start("pm1", phone=True)
@@ -86,6 +86,18 @@ def test_a_workspace_phone_test_is_refused_when_phone_minutes_are_used(client, s
     assert phone.await_count == 0
 
 
+def test_a_builder_browser_test_counts_for_the_workspace_and_stops_at_180(client, secure_db, fake_llm, stack):
+    headers = _member(secure_db, "pm9")
+    prep = client.post("/api/v1/try/prepare", json={**EN, "delivery": "browser"}, headers={**_ip(2), **headers}).json()
+    ref = {"agent_id": prep["agent_id"], "preview_token": prep["preview_token"]}
+    r = client.post("/api/v1/try/call", json=ref, headers={**_ip(2), **headers})
+    assert r.status_code == 200
+    assert secure_db["CallLogs"].find_one({"call_id": r.json()["call_id"]})["billed_org_id"] == "pm9"
+    _log(secure_db, "pm9", 180 * 60, call_type="web")
+    r = client.post("/api/v1/try/call", json=ref, headers={**_ip(2), **headers})
+    assert r.status_code == 429 and "180 browser test minutes" in r.json()["detail"]
+
+
 def test_phone_minutes_off_when_set_to_zero_or_limits_off(client, secure_db, monkeypatch):
     _log(secure_db, "pm4", 70 * 60)
     monkeypatch.setattr(settings, "SANDBOX_PHONE_MINUTES_PER_DAY", 0)
@@ -98,8 +110,26 @@ def test_phone_minutes_off_when_set_to_zero_or_limits_off(client, secure_db, mon
 def test_test_minutes_default_to_180(client, secure_db):
     assert settings.SANDBOX_TEST_MINUTES_PER_DAY == 180
     _log(secure_db, "pm5", 180 * 60, call_type="web")
-    with pytest.raises(sandbox_limits.SandboxLimitError, match="180 test minutes"):
+    with pytest.raises(sandbox_limits.SandboxLimitError, match="180 browser test minutes"):
         sandbox_limits.check_call_start("pm5")
+
+
+def test_browser_and_phone_minutes_are_separate(client, secure_db):
+    # 179 browser minutes and 59 phone minutes: neither kind is used up by the other.
+    _log(secure_db, "pm6", 179 * 60, call_type="web")
+    _log(secure_db, "pm6", 59 * 60)
+    sandbox_limits.check_call_start("pm6")
+    sandbox_limits.check_call_start("pm6", phone=True)
+    # Phone minutes used up: phone calls stop, browser calls go on.
+    _log(secure_db, "pm7", 60 * 60, call_type="inbound")
+    sandbox_limits.check_call_start("pm7")
+    with pytest.raises(sandbox_limits.SandboxLimitError, match="60 phone minutes"):
+        sandbox_limits.check_call_start("pm7", phone=True)
+    # Browser minutes used up: browser calls stop, phone calls go on.
+    _log(secure_db, "pm8", 180 * 60, call_type="web")
+    sandbox_limits.check_call_start("pm8", phone=True)
+    with pytest.raises(sandbox_limits.SandboxLimitError, match="180 browser test minutes"):
+        sandbox_limits.check_call_start("pm8")
 
 
 def test_concurrency_uses_the_sandbox_setting_only_while_limits_are_on(client, monkeypatch):

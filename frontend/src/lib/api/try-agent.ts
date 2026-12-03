@@ -304,8 +304,10 @@ export function prepareTryCall(
   return post<TryPrepared>("/try/prepare", { answers, greeting, delivery, ...(replaces ? { replaces } : {}) }, signedIn);
 }
 
-export function registerTryCall(agentId: string, previewToken: string): Promise<{ call_id: string }> {
-  return post<{ call_id: string }>("/try/call", { agent_id: agentId, preview_token: previewToken });
+/** A browser test call. ``signedIn`` sends the session, so the call counts
+ * for the organisation's browser minutes (and is refused once they're used). */
+export function registerTryCall(agentId: string, previewToken: string, signedIn = false): Promise<{ call_id: string }> {
+  return post<{ call_id: string }>("/try/call", { agent_id: agentId, preview_token: previewToken }, signedIn);
 }
 
 export function translateLines(language: string, texts: string[]): Promise<{ english: (string | null)[] }> {

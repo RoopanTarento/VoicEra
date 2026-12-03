@@ -108,7 +108,7 @@ def register_inbound_call(
         return _to_register_response(existing)
 
     try:
-        sandbox_limits.check_call_start(org_id)
+        sandbox_limits.check_call_start(org_id, phone=True)
     except sandbox_limits.SandboxLimitError as exc:
         raise InboundCallError(str(exc), status_code=exc.status_code) from exc
     provider = telephony_provider or _telephony_provider(agent)

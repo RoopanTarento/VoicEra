@@ -5,8 +5,8 @@ import { SITE_LINKS } from "@/lib/site-links";
 /** The three figures worth knowing before signing up (they mirror the
  * server's sandbox defaults, see lib/sandbox-features.ts). */
 const FIGURES = [
-  { value: "180", unit: "min", label: "of test calls a day" },
-  { value: "60", unit: "min", label: "of those by phone" },
+  { value: "180", unit: "min", label: "of browser calls a day" },
+  { value: "60", unit: "min", label: "of phone calls a day" },
   { value: "11", unit: "", label: "Indian languages" },
 ];
 

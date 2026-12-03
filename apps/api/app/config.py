@@ -354,10 +354,10 @@ class Settings(BaseSettings):
     SANDBOX_LIMITS_ENABLED: bool = Field(default=True, description="Hold every workspace to the sandbox limits below")
     SANDBOX_ORGS_PER_IP: int = Field(default=2, description="Organisations one IP address can create; 0 = no limit")
     SANDBOX_TEST_MINUTES_PER_DAY: int = Field(
-        default=180, description="Call minutes (browser and phone, every call type) per organisation per day; 0 = no limit"
+        default=180, description="Browser (web) test call minutes per organisation per day; 0 = no limit"
     )
     SANDBOX_PHONE_MINUTES_PER_DAY: int = Field(
-        default=60, description="Phone (telephony) call minutes per organisation per day; 0 = no limit"
+        default=60, description="Phone (telephony) call minutes per organisation per day, separate from browser minutes; 0 = no limit"
     )
     SANDBOX_CONCURRENT_CALLS: int = Field(
         default=5, description="Simultaneous calls per organisation in the sandbox; 0 = no limit"

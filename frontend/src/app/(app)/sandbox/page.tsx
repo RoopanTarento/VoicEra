@@ -185,7 +185,7 @@ export default function SandboxPage() {
           <LimitCard
             wide
             icon={Clock3}
-            label="Call minutes today"
+            label="Browser minutes today"
             value={fmt(minutes!.used)}
             unit={`/ ${minutes!.limit} min`}
             meter={{
@@ -193,7 +193,7 @@ export default function SandboxPage() {
               limit: minutes!.limit,
               caption: `${fmt(Math.max(0, Math.round((minutes!.limit - minutes!.used) * 10) / 10))} min left`,
             }}
-            note={`For your whole organisation, across browser, phone and campaign calls. Resets at midnight India time, in ${untilReset(minutes!.resets_at)}.`}
+            note={`Test calls in the browser, for your whole organisation. Resets at midnight India time, in ${untilReset(minutes!.resets_at)}.`}
           />
           {phone ? (
             <LimitCard
@@ -202,7 +202,7 @@ export default function SandboxPage() {
               value={fmt(phone.used)}
               unit={`/ ${phone.limit} min`}
               meter={{ used: phone.used, limit: phone.limit, caption: `${fmt(Math.max(0, Math.round((phone.limit - phone.used) * 10) / 10))} min left` }}
-              note="Your agent calls an Indian mobile number."
+              note="Phone tests, inbound and campaign calls. Separate from browser minutes; resets at midnight India time."
             />
           ) : null}
           <LimitCard

@@ -251,10 +251,11 @@ async def prepare(
 
 
 @router.post("/call")
-async def call(body: CallRequest) -> dict[str, Any]:
+async def call(body: CallRequest, user: Optional[dict[str, Any]] = Depends(optional_user)) -> dict[str, Any]:
+    """A browser test call. A signed-in builder's call counts for its organisation's browser minutes."""
     _enabled()
     try:
-        return try_agent.register_call(body.agent_id, body.preview_token)
+        return try_agent.register_call(body.agent_id, body.preview_token, str(user["org_id"]) if _can_build(user) else None)
     except try_agent.TryError as exc:
         _raise(exc)
         raise

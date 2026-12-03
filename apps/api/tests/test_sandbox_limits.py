@@ -46,12 +46,14 @@ def _org(secure_db, org_id: str = "sb01") -> dict[str, str]:
 
 
 def _call(secure_db, org_id: str, *, start: datetime, seconds: float | None, ended: bool = True, **extra) -> None:
+    """A call log; a browser (web) call unless ``call_type`` says otherwise."""
     end = start + timedelta(seconds=seconds or 0)
     secure_db["CallLogs"].insert_one(
         {
             "call_id": f"c-{secure_db['CallLogs'].count_documents({})}",
             "org_id": org_id,
             "agent_id": "a1",
+            "call_type": "web",
             "status": "completed" if ended else "in_progress",
             "start_time_utc": start.isoformat(),
             "end_time_utc": end.isoformat() if ended else None,
@@ -115,7 +117,7 @@ def test_calls_stop_once_todays_minutes_are_used(client, secure_db, monkeypatch)
     secure_db["CallLogs"].update_many({"org_id": "sb02", "end_time_utc": None}, {"$set": {"end_time_utc": now.isoformat(), "duration": 61.0, "status": "completed"}})
     with pytest.raises(web_call_service.WebCallError) as refused:
         web_call_service.register_web_call("sb02", "a1")
-    assert refused.value.status_code == 429 and "250 test minutes" in refused.value.message
+    assert refused.value.status_code == 429 and "250 browser test minutes" in refused.value.message
 
 
 def test_at_most_five_calls_at_once_except_for_campaign_slots(client, secure_db, monkeypatch):
@@ -132,12 +134,12 @@ def test_at_most_five_calls_at_once_except_for_campaign_slots(client, secure_db,
 
 def test_running_calls_count_towards_todays_minutes(client, secure_db):
     _call(secure_db, "sb04", start=datetime.now(timezone.utc) - timedelta(minutes=3), seconds=None, ended=False)
-    assert 170 < sandbox_limits.usage_seconds_today("sb04") < 200
+    assert 170 < sandbox_limits.browser_seconds_today("sb04") < 200
 
 
-def test_phone_test_calls_billed_to_a_workspace_count_for_it(client, secure_db):
+def test_builder_test_calls_billed_to_a_workspace_count_for_it(client, secure_db):
     _call(secure_db, "voicera-preview", start=sandbox_limits.day_start() + timedelta(seconds=5), seconds=120, billed_org_id="sb05")
-    assert sandbox_limits.usage_seconds_today("sb05") == 120
+    assert sandbox_limits.browser_seconds_today("sb05") == 120
     sandbox_limits.check_call_start("voicera-preview")  # the public preview is exempt
 
 
@@ -194,7 +196,7 @@ def test_limits_endpoint_shows_every_limit_with_this_workspaces_use(client, secu
     assert body["organisations"]["limit"] == 2
     assert body["agents"] == {"limit": None, "used": 2}
     assert body["test_minutes"]["limit"] == 180 and body["test_minutes"]["used"] == 1.5
-    assert body["phone_minutes"]["limit"] == 60 and body["phone_minutes"]["used"] == 1.5
+    assert body["phone_minutes"]["limit"] == 60 and body["phone_minutes"]["used"] == 0  # a browser call
     assert body["phone_minutes"]["resets_at"] == body["test_minutes"]["resets_at"]
     assert body["concurrency"] == {"limit": 5, "used": 0}
     assert body["campaigns"] == {"running": 0, "limit": 1, "max_numbers": 10}

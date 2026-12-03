@@ -121,7 +121,7 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
             >
               <span className="flex flex-col">
                 <span className="text-[13.5px] font-semibold text-v-fg">Sign up free</span>
-                <span className="text-[12px] text-v-muted">180 call minutes a day, your agents kept</span>
+                <span className="text-[12px] text-v-muted">180 browser + 60 phone minutes a day</span>
               </span>
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-v-accent text-white transition-transform group-hover:translate-x-0.5">
                 <ArrowRight className="size-4" strokeWidth={2.2} />

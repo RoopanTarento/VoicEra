@@ -59,7 +59,7 @@ export function PhoneStart({
         <div className="flex flex-col gap-1.5">
           <h2 className="m-0 text-[20px] font-semibold tracking-tight">You&apos;ve used your free phone test</h2>
           <p className="m-0 text-[14.5px] leading-relaxed text-v-muted-2">
-            Sign up free to keep calling your own phone. Your agent comes with you, with 180 call minutes a day, up to 60 of them by phone.
+            Sign up free to keep calling your own phone. Your agent comes with you, with 60 phone minutes a day, plus 180 minutes of browser calls.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

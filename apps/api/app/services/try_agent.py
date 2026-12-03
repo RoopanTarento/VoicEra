@@ -615,17 +615,26 @@ def _preview_agent(agent_id: str, preview_token: str) -> dict[str, Any]:
     return doc
 
 
-def register_call(agent_id: str, preview_token: str) -> dict[str, Any]:
-    """A call id for a preview agent this visitor made (checked by its token)."""
-    from app.services import web_call_service
+def register_call(agent_id: str, preview_token: str, billed_org_id: str | None = None) -> dict[str, Any]:
+    """A call id for a preview agent this visitor made (checked by its token).
+    ``billed_org_id`` is a signed-in builder's organisation: the call is held to
+    its browser minutes and counted for it, like a workspace phone test."""
+    from app.services import sandbox_limits, web_call_service
 
     doc = _preview_agent(agent_id, preview_token)
     if doc.get("agent_category") == "telephony":
         _set_category(agent_id, "websocket")  # back from a phone test call
+    if billed_org_id:
+        try:
+            sandbox_limits.check_call_start(str(billed_org_id))
+        except sandbox_limits.SandboxLimitError as exc:
+            raise TryError(str(exc), status_code=exc.status_code) from exc
     try:
         call = web_call_service.register_web_call(PREVIEW_ORG_ID, agent_id)
     except web_call_service.WebCallError as exc:
         raise TryError(exc.message, exc.status_code) from exc
+    if billed_org_id:
+        get_database()["CallLogs"].update_one({"call_id": call["call_id"]}, {"$set": {"billed_org_id": billed_org_id}})
     calls.open_call(PREVIEW_ORG_ID, agent_id, call["call_id"])
     return {"org_id": PREVIEW_ORG_ID, "agent_id": agent_id, "call_id": call["call_id"]}
 

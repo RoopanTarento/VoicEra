@@ -50,7 +50,7 @@ export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     page: "/dashboard",
     target: "nav-sandbox",
     title: "Know your limits.",
-    body: "180 call minutes a day across browser and phone (up to 60 by phone), 5 calls at once, unlimited agents. Your sandbox shows what's used today and when it resets.",
+    body: "180 browser call minutes and 60 phone minutes a day, 5 calls at once, unlimited agents. Your sandbox shows what's used today and when it resets.",
     cardPlacement: "right-of-target",
     arrowFrom: "left",
     targetAnchor: "center",

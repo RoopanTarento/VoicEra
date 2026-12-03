@@ -358,7 +358,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       let next = (await current()) ?? created;
       // The first browser call uses the call id registered while the agent was made.
       if (stale || triedOnce) {
-        next = { ...next, callId: (await registerTryCall(next.prepared.agent_id, next.prepared.preview_token)).call_id };
+        next = { ...next, callId: (await registerTryCall(next.prepared.agent_id, next.prepared.preview_token, signedIn)).call_id };
       }
       setCreated(next);
       setTriedOnce(true);

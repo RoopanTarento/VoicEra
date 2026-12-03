@@ -86,7 +86,7 @@ export function Creating({
         if (cancelled) return;
         setStack(prepared.stack);
         step(3);
-        const { call_id } = await registerTryCall(prepared.agent_id, prepared.preview_token);
+        const { call_id } = await registerTryCall(prepared.agent_id, prepared.preview_token, signedIn);
         if (cancelled) return;
         step(4);
         await new Promise((r) => setTimeout(r, 500));
