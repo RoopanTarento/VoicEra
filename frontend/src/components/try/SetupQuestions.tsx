@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, FileUp, Globe, Library, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, FileUp, Globe, Library, Monitor, Plus, Search, Smartphone, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
@@ -258,8 +258,11 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) 
   );
 }
 
+const plural = (word: string) => (/s$/i.test(word) ? word : `${word}s`);
+
 /** The sector's built-in cards as topic chips: all in by default, tap one to
- * leave it out. The first few show; the rest open with "Show all". */
+ * leave it out. Tabs filter by kind (Benefit, FAQ, Service…), a search box
+ * narrows them, and Select all / Deselect all act on what's showing. */
 function TopicChips({
   cards,
   excluded,
@@ -273,9 +276,20 @@ function TopicChips({
 }) {
   const [open, setOpen] = useState(!collapsed);
   const [all, setAll] = useState(false);
-  const shown = all ? cards : cards.slice(0, FIRST_TOPICS);
+  const [kind, setKind] = useState<string>("all");
+  const [query, setQuery] = useState("");
   const toggle = (id: string) => onExcluded(excluded.includes(id) ? excluded.filter((x) => x !== id) : [...excluded, id]);
   const partly = cards.some((c) => c.status !== "Verified");
+  const kinds = Array.from(new Set(cards.map((c) => c.type))).map((t) => ({ type: t, count: cards.filter((c) => c.type === t).length }));
+  const q = query.trim().toLowerCase();
+  const visible = cards.filter((c) => (kind === "all" || c.type === kind) && (!q || c.title.toLowerCase().includes(q)));
+  const narrowed = kind !== "all" || Boolean(q);
+  const shown = all || narrowed ? visible : visible.slice(0, FIRST_TOPICS);
+  const visibleIds = visible.map((c) => c.card_id);
+  const allOn = visibleIds.every((id) => !excluded.includes(id));
+  const allOff = visibleIds.every((id) => excluded.includes(id));
+  const selected = cards.filter((c) => !excluded.includes(c.card_id)).length;
+  const scope = narrowed ? (kind !== "all" && !q ? plural(kind).toLowerCase() : "shown") : "";
 
   if (!open) {
     return (
@@ -285,33 +299,102 @@ function TopicChips({
       </button>
     );
   }
+
+  const tab = (id: string, label: string, count: number) => (
+    <button
+      key={id}
+      type="button"
+      role="tab"
+      aria-selected={kind === id}
+      onClick={() => setKind(id)}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+        kind === id ? "bg-v-fg text-white" : "text-v-muted-2 hover:bg-v-soft hover:text-v-fg"
+      }`}
+    >
+      {label}
+      <span className={`tabular-nums ${kind === id ? "text-white/70" : "text-v-muted"}`}>{count}</span>
+    </button>
+  );
+
   return (
-    <div className="flex flex-col gap-3">
-      <p className="m-0 text-[13px] text-v-muted-2">Every topic is in. Tap one to leave it out.</p>
-      <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-        {shown.map((c) => {
-          const on = !excluded.includes(c.card_id);
-          return (
-            <li key={c.card_id}>
-              <button
-                type="button"
-                aria-pressed={on}
-                title={`${c.type} · ${c.status}`}
-                onClick={() => toggle(c.card_id)}
-                className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                  on ? "border-v-accent/30 bg-v-pale text-v-fg hover:border-v-accent/60" : "border-dashed border-v-line-strong bg-white text-v-muted line-through decoration-v-muted/60"
-                }`}
-              >
-                {on ? <Check className="size-3.5 shrink-0 text-v-accent" strokeWidth={2.6} /> : <Plus className="size-3.5 shrink-0" strokeWidth={2.2} />}
-                <span className="truncate">{c.title}</span>
-                {c.status !== "Verified" ? <span className="size-1.5 shrink-0 rounded-full bg-v-warning" aria-label="Partly verified" /> : null}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-v-muted">
+    <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div role="tablist" aria-label="Filter topics by kind" className="scrollbar-hide -mx-1 flex gap-1 overflow-x-auto px-1">
+          {tab("all", "All", cards.length)}
+          {kinds.length > 1 ? kinds.map((k) => tab(k.type, plural(k.type), k.count)) : null}
+        </div>
         {cards.length > FIRST_TOPICS ? (
+          <label className="relative block sm:w-[200px]">
+            <span className="sr-only">Search topics</span>
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-v-muted" strokeWidth={2} />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search topics"
+              className="h-8 w-full rounded-full border border-v-line bg-white pl-8 pr-3 text-[13px] outline-none transition-colors placeholder:text-v-dim focus:border-v-accent"
+            />
+          </label>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-y border-v-hairline py-2">
+        <span className="text-[12.5px] text-v-muted-2">
+          <span className="font-semibold tabular-nums text-v-fg">{selected}</span> of {cards.length} selected
+          <span className="hidden text-v-muted sm:inline"> · tap a topic to leave it out</span>
+        </span>
+        <span className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={allOn || !visible.length}
+            onClick={() => onExcluded(excluded.filter((id) => !visibleIds.includes(id)))}
+            className="rounded-full px-2.5 py-1 text-[12.5px] font-semibold text-v-accent transition-colors hover:bg-v-pale disabled:text-v-dim disabled:hover:bg-transparent"
+          >
+            Select all{scope ? ` ${scope}` : ""}
+          </button>
+          <span className="text-v-line-strong" aria-hidden="true">
+            |
+          </span>
+          <button
+            type="button"
+            disabled={allOff || !visible.length}
+            onClick={() => onExcluded(Array.from(new Set([...excluded, ...visibleIds])))}
+            className="rounded-full px-2.5 py-1 text-[12.5px] font-semibold text-v-muted-2 transition-colors hover:bg-v-soft hover:text-v-fg disabled:text-v-dim disabled:hover:bg-transparent"
+          >
+            Deselect all{scope ? ` ${scope}` : ""}
+          </button>
+        </span>
+      </div>
+
+      {shown.length ? (
+        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+          {shown.map((c) => {
+            const on = !excluded.includes(c.card_id);
+            return (
+              <li key={c.card_id}>
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  title={`${c.type} · ${c.status}`}
+                  onClick={() => toggle(c.card_id)}
+                  className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                    on ? "border-v-accent/30 bg-v-pale text-v-fg hover:border-v-accent/60" : "border-dashed border-v-line-strong bg-white text-v-muted line-through decoration-v-muted/60"
+                  }`}
+                >
+                  {on ? <Check className="size-3.5 shrink-0 text-v-accent" strokeWidth={2.6} /> : <Plus className="size-3.5 shrink-0" strokeWidth={2.2} />}
+                  <span className="truncate">{c.title}</span>
+                  {c.status !== "Verified" ? <span className="size-1.5 shrink-0 rounded-full bg-v-warning" aria-label="Partly verified" /> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="m-0 text-[13px] text-v-muted">No topics match &ldquo;{query}&rdquo;.</p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-v-muted">
+        {!narrowed && cards.length > FIRST_TOPICS ? (
           <button type="button" onClick={() => setAll((v) => !v)} className="font-semibold text-v-accent hover:text-v-accent-deep">
             {all ? "Show fewer" : `Show all ${cards.length} topics`}
           </button>
