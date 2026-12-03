@@ -308,8 +308,17 @@ function AgentCard({
   onArchive,
 }: AgentCardProps) {
   const isTelephony = raw?.agent_category === "telephony";
-  const canTestCall = isTelephony && Boolean(raw?.linked_phone_number);
-  const showTestButton = isTelephony ? access.canDial : access.canTestBrowser;
+  // Phone test calls need calls:dial (the Super admin only). Other roles still
+  // see the button, disabled, with the reason, rather than no button at all.
+  const canTestCall = isTelephony && Boolean(raw?.linked_phone_number) && access.canDial;
+  const showTestButton = isTelephony ? access.canDial || access.canTestBrowser : access.canTestBrowser;
+  const testCallReason = !isTelephony
+    ? undefined
+    : !raw?.linked_phone_number
+      ? "Attach a phone number to this agent first"
+      : !access.canDial
+        ? "Only your organisation's Super admin can place phone test calls"
+        : undefined;
   const status = linkStatus(raw);
   const statusStyle = LINK_STATUS_STYLES[status.tone];
   const createdByName = raw?.created_by ? nameFromEmail(raw.created_by) : null;
@@ -375,7 +384,14 @@ function AgentCard({
       {showTestButton || access.canWrite ? (
         <div className="flex items-center gap-2 border-t border-v-hairline pt-3.5">
           {!showTestButton ? null : isTelephony ? (
-            <Button variant="outline" size="sm" onClick={onTestCall} disabled={!canTestCall} className="h-[42px] flex-1 justify-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onTestCall}
+              disabled={!canTestCall}
+              title={testCallReason}
+              className="h-[42px] flex-1 justify-center"
+            >
               <Phone className="size-3.5" strokeWidth={1.9} />
               Test Call
             </Button>
