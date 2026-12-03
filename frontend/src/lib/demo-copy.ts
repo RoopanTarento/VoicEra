@@ -14,7 +14,7 @@ export const COPY: Record<Job, QuestionCopy> = {
   ANSWER: {
     field: { label: "In one line, what should it help with?", placeholder: "Not listed above? Just describe it here." },
     q2Note: (sector) =>
-      `We've loaded verified sample knowledge for ${sector}. You can add your own documents too; they're deleted after the session.`,
+      `The built-in knowledge base for ${sector} is ready. Add your own document or website link if you like.`,
   },
   INFORM: {
     field: {

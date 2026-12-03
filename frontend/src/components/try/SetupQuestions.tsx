@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, Link2, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, FileUp, Globe, Library, Monitor, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
@@ -239,74 +239,98 @@ function StatusTag({ status }: { status: string }) {
   return <span className={`text-[12.5px] ${status === "Verified" ? "text-v-ok-ink" : "text-v-warn-ink"}`}>{status}</span>;
 }
 
-const PREVIEW_CARDS = 4;
+const FIRST_TOPICS = 8;
+const MAX_OWN_SOURCES = 3;
 
-/** The sector's sample cards, each with a tick box; the first few show, the rest open with the "+ N more" row. */
-function CardList({
-  sector,
+/** A small on/off switch. */
+function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${on ? "bg-v-accent" : "bg-v-line-strong"}`}
+    >
+      <span className={`inline-block size-5 rounded-full bg-white shadow-sm transition-transform ${on ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+    </button>
+  );
+}
+
+/** The sector's built-in cards as topic chips: all in by default, tap one to
+ * leave it out. The first few show; the rest open with "Show all". */
+function TopicChips({
   cards,
-  total,
-  flows,
   excluded,
-  first,
+  collapsed,
   onExcluded,
 }: {
-  sector: DemoSector;
   cards: DemoCardRow[];
-  total: number;
-  flows: number;
   excluded: string[];
-  first: number;
+  collapsed: boolean;
   onExcluded: (ids: string[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const canOpen = cards.length > first;
-  const shown = open ? cards : cards.slice(0, first);
-  const hidden = Math.max(0, total - shown.length);
-  const kept = total - cards.filter((c) => excluded.includes(c.card_id)).length;
-  const flowText = `${flows} question ${flows === 1 ? "flow" : "flows"}`;
+  const [open, setOpen] = useState(!collapsed);
+  const [all, setAll] = useState(false);
+  const shown = all ? cards : cards.slice(0, FIRST_TOPICS);
   const toggle = (id: string) => onExcluded(excluded.includes(id) ? excluded.filter((x) => x !== id) : [...excluded, id]);
+  const partly = cards.some((c) => c.status !== "Verified");
 
-  let summary: string;
-  if (open) summary = `Show fewer · ${kept} of ${total} cards kept`;
-  else if (first === 0) summary = `${kept} of ${total} cards and ${flowText} for ${sector.name}`;
-  else summary = `+ ${hidden} more ${hidden === 1 ? "card" : "cards"} and ${flowText} for ${sector.name}`;
-
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 self-start text-[14px] font-semibold text-v-accent hover:text-v-accent-deep">
+        Choose topics
+        <ChevronDown className="size-4" strokeWidth={2} />
+      </button>
+    );
+  }
   return (
-    <div className="overflow-hidden rounded-v-xl border border-v-line bg-white">
-      {shown.map((c) => {
-        const on = !excluded.includes(c.card_id);
-        return (
-          <label key={c.card_id} className="flex cursor-pointer items-start gap-3 border-b border-v-line px-5 py-3.5 hover:bg-v-soft">
-            <input type="checkbox" checked={on} onChange={() => toggle(c.card_id)} className="mt-1 size-4 shrink-0 accent-[var(--v-fg)]" />
-            <span className={`flex min-w-0 flex-col gap-0.5 ${on ? "" : "opacity-50"}`}>
-              <span className="text-[15px] font-semibold leading-snug">{c.title}</span>
-              <span className="text-[12.5px] text-v-muted-2">
-                {c.type} · <StatusTag status={c.status} />
-              </span>
-            </span>
-          </label>
-        );
-      })}
-      {canOpen ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left text-[14px] text-v-muted-2 hover:bg-v-soft hover:text-v-fg"
-        >
-          {summary}
-          <ChevronDown className={`size-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} strokeWidth={2} />
-        </button>
-      ) : (
-        <p className="m-0 px-5 py-3.5 text-[14px] text-v-muted-2">
-          {total} {total === 1 ? "card" : "cards"} and {flowText} for {sector.name}
-        </p>
-      )}
+    <div className="flex flex-col gap-3">
+      <p className="m-0 text-[13px] text-v-muted-2">Every topic is in. Tap one to leave it out.</p>
+      <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+        {shown.map((c) => {
+          const on = !excluded.includes(c.card_id);
+          return (
+            <li key={c.card_id}>
+              <button
+                type="button"
+                aria-pressed={on}
+                title={`${c.type} · ${c.status}`}
+                onClick={() => toggle(c.card_id)}
+                className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  on ? "border-v-accent/30 bg-v-pale text-v-fg hover:border-v-accent/60" : "border-dashed border-v-line-strong bg-white text-v-muted line-through decoration-v-muted/60"
+                }`}
+              >
+                {on ? <Check className="size-3.5 shrink-0 text-v-accent" strokeWidth={2.6} /> : <Plus className="size-3.5 shrink-0" strokeWidth={2.2} />}
+                <span className="truncate">{c.title}</span>
+                {c.status !== "Verified" ? <span className="size-1.5 shrink-0 rounded-full bg-v-warning" aria-label="Partly verified" /> : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-v-muted">
+        {cards.length > FIRST_TOPICS ? (
+          <button type="button" onClick={() => setAll((v) => !v)} className="font-semibold text-v-accent hover:text-v-accent-deep">
+            {all ? "Show fewer" : `Show all ${cards.length} topics`}
+          </button>
+        ) : (
+          <span />
+        )}
+        {partly ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-v-warning" /> Partly verified
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
 
+/** What the agent answers from: the sector's built-in knowledge base (on by
+ * default, topics as chips) and, optionally, the visitor's own document or
+ * website link (kept for the session only). */
 function KnowledgePanel({
   sector,
   sources,
@@ -325,17 +349,19 @@ function KnowledgePanel({
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState<"" | "upload" | "link">("");
   const [error, setError] = useState("");
-  const full = sources.cards.count;
+  const [dragging, setDragging] = useState(false);
   const rows = sources.cards.items ?? sources.cards.preview;
   const kept = keptCards(setup, sources);
-  const allVerified = sources.cards.partly_verified === 0;
+  const flows = sources.flows.length;
+  const full = setup.added.length >= MAX_OWN_SOURCES;
+  const locked = busy !== "" || full;
 
   async function add(kind: "upload" | "link", run: () => Promise<AddedSource>) {
     setBusy(kind);
     setError("");
     try {
       const added = await run();
-      onSetup({ added: [...setup.added.filter((a) => a.source_id !== added.source_id), added].slice(-3) });
+      onSetup({ added: [...setup.added.filter((a) => a.source_id !== added.source_id), added].slice(-MAX_OWN_SOURCES) });
       setLink("");
       setLinkOpen(false);
     } catch (err) {
@@ -345,107 +371,143 @@ function KnowledgePanel({
     }
   }
 
+  const tile = (active: boolean) =>
+    `group flex w-full items-start gap-3.5 rounded-v-xl border bg-white px-4 py-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      active ? "border-v-accent bg-v-pale/40" : "border-v-line hover:border-v-line-strong"
+    }`;
+
   return (
-    <div className="flex flex-col gap-4">
-      {compact ? <Eyebrow>What it knows</Eyebrow> : null}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <button
-          type="button"
-          aria-pressed={setup.sampleKnowledge}
-          onClick={() => onSetup({ sampleKnowledge: !setup.sampleKnowledge })}
-          className={choiceClass(setup.sampleKnowledge)}
-        >
-          <span className="flex items-center gap-1.5 text-[16px] font-semibold">
-            Sample knowledge {setup.sampleKnowledge ? <Check className="size-4" strokeWidth={2.6} /> : null}
+    <div className="flex flex-col gap-6">
+      {/* Built-in knowledge base */}
+      <section aria-label="Built-in knowledge base" className={`rounded-v-xl border bg-white transition-colors ${setup.sampleKnowledge ? "border-v-line" : "border-dashed border-v-line-strong"}`}>
+        <div className="flex items-start gap-3.5 px-5 py-4">
+          <span className={`flex size-10 shrink-0 items-center justify-center rounded-[11px] ${setup.sampleKnowledge ? "bg-v-accent text-white" : "bg-v-soft text-v-muted"}`}>
+            <Library className="size-[18px]" strokeWidth={1.9} />
           </span>
-          <span className="text-[13.5px] text-v-muted-2">
-            {setup.sampleKnowledge ? kept : full} {allVerified ? "verified " : ""}
-            {(setup.sampleKnowledge ? kept : full) === 1 ? "card" : "cards"} · default
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[16px] font-semibold">Built-in knowledge base</span>
+            <span className="text-[13.5px] text-v-muted-2">
+              {setup.sampleKnowledge
+                ? `${kept} of ${sources.cards.count} ${sources.cards.count === 1 ? "topic" : "topics"} for ${sector.name}${flows ? ` · ${flows} question ${flows === 1 ? "flow" : "flows"}` : ""}`
+                : `Off · the agent answers only from what you add below`}
+            </span>
           </span>
-        </button>
-        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy !== "" || setup.added.length >= 3} className={choiceClass(false)}>
-          <span className="flex items-center gap-1.5 text-[16px] font-semibold">
-            {busy === "upload" ? <Spinner light={false} /> : <FileText className="size-4" strokeWidth={1.9} />} Upload documents
+          <Switch on={setup.sampleKnowledge} onChange={(on) => onSetup({ sampleKnowledge: on })} label="Use the built-in knowledge base" />
+        </div>
+        {setup.sampleKnowledge && rows.length ? (
+          <div className="border-t border-v-line px-5 py-4">
+            <TopicChips cards={rows} excluded={setup.excludedCards} collapsed={Boolean(compact)} onExcluded={(excludedCards) => onSetup({ excludedCards })} />
+          </div>
+        ) : null}
+      </section>
+
+      {/* The visitor's own knowledge */}
+      <section aria-label="Add your own knowledge" className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[15px] font-semibold">
+            Add your own knowledge {setup.sampleKnowledge ? <span className="font-normal text-v-muted">(optional)</span> : null}
           </span>
-          <span className="text-[13.5px] text-v-muted-2">Optional · PDF, circulars</span>
-        </button>
-        <button type="button" onClick={() => setLinkOpen((v) => !v)} disabled={busy !== "" || setup.added.length >= 3} className={choiceClass(linkOpen)}>
-          <span className="flex items-center gap-1.5 text-[16px] font-semibold">
-            {busy === "link" ? <Spinner light={false} /> : <Link2 className="size-4" strokeWidth={1.9} />} Paste a link
+          <span className="text-[12.5px] text-v-muted">
+            {setup.added.length} of {MAX_OWN_SOURCES} added
           </span>
-          <span className="text-[13.5px] text-v-muted-2">Optional · a department page</span>
-        </button>
-      </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".pdf,.docx,.txt,application/pdf,text/plain"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) void add("upload", () => uploadSource(file));
-        }}
-      />
-      {linkOpen ? (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (link.trim()) void add("link", () => addLinkSource(link.trim()));
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => fileRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!locked) setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file && !locked) void add("upload", () => uploadSource(file));
+            }}
+            className={tile(dragging)}
+          >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-v-soft text-v-muted-2 transition-colors group-hover:bg-v-pale group-hover:text-v-accent">
+              {busy === "upload" ? <Spinner light={false} /> : <FileUp className="size-[18px]" strokeWidth={1.9} />}
+            </span>
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[15px] font-semibold">{busy === "upload" ? "Reading it…" : "Upload a document"}</span>
+              <span className="text-[13px] text-v-muted-2">Click or drop a PDF, Word or text file</span>
+            </span>
+          </button>
+          <button type="button" disabled={locked} onClick={() => setLinkOpen((v) => !v)} className={tile(linkOpen)}>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-v-soft text-v-muted-2 transition-colors group-hover:bg-v-pale group-hover:text-v-accent">
+              {busy === "link" ? <Spinner light={false} /> : <Globe className="size-[18px]" strokeWidth={1.9} />}
+            </span>
+            <span className="flex flex-col gap-0.5">
+              <span className="text-[15px] font-semibold">{busy === "link" ? "Reading the page…" : "Add a website link"}</span>
+              <span className="text-[13px] text-v-muted-2">A public department or scheme page</span>
+            </span>
+          </button>
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".pdf,.docx,.txt,application/pdf,text/plain"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void add("upload", () => uploadSource(file));
           }}
-        >
-          <Input type="url" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://… a public department page" />
-          <Button type="submit" disabled={!link.trim() || busy !== ""}>
-            Add
-          </Button>
-        </form>
-      ) : null}
-      {error ? (
-        <p role="alert" className="m-0 rounded-v-md border border-v-danger-line bg-v-danger-pale px-3.5 py-2.5 text-[13.5px] text-v-danger">
-          {error}
-        </p>
-      ) : null}
-
-      {setup.added.length ? (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {setup.added.map((a) => (
-            <li key={a.source_id} className="flex items-center gap-3 rounded-v-md border border-v-line bg-white px-4 py-3">
-              {a.kind === "link" ? <Link2 className="size-4 shrink-0" strokeWidth={1.9} /> : <FileText className="size-4 shrink-0" strokeWidth={1.9} />}
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[14.5px] font-semibold">{a.name}</span>
-                <span className="text-[12.5px] text-v-muted-2">
-                  {a.card_count} {a.card_count === 1 ? "card" : "cards"} for this session · deleted after the session
-                </span>
-              </span>
-              <button
-                type="button"
-                aria-label={`Remove ${a.name}`}
-                onClick={() => onSetup({ added: setup.added.filter((x) => x.source_id !== a.source_id) })}
-                className="rounded-v-sm p-1.5 text-v-muted-2 hover:bg-v-soft hover:text-v-fg"
-              >
-                <X className="size-4" strokeWidth={2} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {setup.sampleKnowledge ? (
-        <CardList
-          sector={sector}
-          cards={rows}
-          total={full}
-          flows={sources.flows.length}
-          excluded={setup.excludedCards}
-          first={compact ? 0 : PREVIEW_CARDS}
-          onExcluded={(excludedCards) => onSetup({ excludedCards })}
         />
+        {linkOpen ? (
+          <form
+            className="flex gap-2 animate-v-rise"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (link.trim()) void add("link", () => addLinkSource(link.trim()));
+            }}
+          >
+            <Input type="url" autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://… a public page" />
+            <Button type="submit" disabled={!link.trim() || busy !== ""}>
+              Add
+            </Button>
+          </form>
+        ) : null}
+        {error ? (
+          <p role="alert" className="m-0 rounded-v-md border border-v-danger-line bg-v-danger-pale px-3.5 py-2.5 text-[13.5px] text-v-danger">
+            {error}
+          </p>
+        ) : null}
+        {setup.added.length ? (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {setup.added.map((a) => (
+              <li key={a.source_id} className="flex items-center gap-3 rounded-v-md border border-v-line bg-white px-4 py-3 animate-v-rise">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-v-pale text-v-accent">
+                  {a.kind === "link" ? <Globe className="size-4" strokeWidth={1.9} /> : <FileText className="size-4" strokeWidth={1.9} />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-[14.5px] font-semibold">{a.name}</span>
+                  <span className="text-[12.5px] text-v-muted-2">
+                    {a.card_count} {a.card_count === 1 ? "topic" : "topics"} found
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${a.name}`}
+                  onClick={() => onSetup({ added: setup.added.filter((x) => x.source_id !== a.source_id) })}
+                  className="rounded-v-sm p-1.5 text-v-muted-2 hover:bg-v-soft hover:text-v-fg"
+                >
+                  <X className="size-4" strokeWidth={2} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="m-0 text-[12.5px] text-v-muted">Used for this test only, then deleted. Only verified and partly verified topics are loaded.</p>
+      </section>
+
+      {!hasKnowledge(setup, sources) ? (
+        <p className="m-0 text-[13.5px] text-v-warn-ink">Turn on the built-in knowledge base, or add a document or link, so the agent has something to answer from.</p>
       ) : null}
-      {setup.sampleKnowledge && kept === 0 && !setup.added.length ? (
-        <p className="m-0 text-[13.5px] text-v-warn-ink">Tick at least one card, or add a document or link.</p>
-      ) : null}
-      <p className="m-0 text-[13px] text-v-muted">Only Verified and Partly verified cards are loaded.</p>
     </div>
   );
 }
