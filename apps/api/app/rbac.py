@@ -56,7 +56,8 @@ PERMISSIONS: dict[str, str] = {
     "campaigns:export": "Download campaign reports (masked)",
     "calls:read": "View call history (numbers masked)",
     "calls:test": "Make browser test calls to an agent",
-    "calls:dial": "Call a typed phone number or a single contact",
+    "calls:phone": "Place a phone test call from an agent (every role)",
+    "calls:dial": "Call a single contact through the secure gateway",
     "calls:update": "Update call records (used by the voice runtime)",
     "recordings:read": "Play recordings, read transcripts and full call analysis",
     "analytics:read": "View analytics and campaign results",
@@ -81,7 +82,11 @@ _OWNER_ONLY = frozenset(
 )
 
 _MEMBER = frozenset(
-    {"agents:read", "knowledge:read", "numbers:read", "campaigns:read", "calls:read", "analytics:read", "members:read"}
+    {
+        "agents:read", "knowledge:read", "numbers:read", "campaigns:read", "calls:read", "analytics:read", "members:read",
+        # Phone test calls from an agent are open to every role.
+        "calls:phone",
+    }
 )
 
 
@@ -102,7 +107,7 @@ ROLES: dict[str, Role] = {
     ),
     "admin": Role(
         "admin", "Admin",
-        "Runs the platform (people, agents, numbers, integrations) and campaigns, but never handles phone numbers.",
+        "Runs the platform (people, agents, numbers, integrations) and campaigns, but never uploads contact lists.",
         _ALL_TENANT - _OWNER_ONLY,
     ),
     "campaign_manager": Role(
@@ -118,7 +123,7 @@ ROLES: dict[str, Role] = {
     ),
     "member": Role(
         "member", "Viewer",
-        "View only: sees agents, campaigns, call history and dashboards, and can't change anything.",
+        "View only: sees agents, campaigns, call history and dashboards, and can place phone test calls.",
         _MEMBER,
     ),
 }
@@ -136,7 +141,8 @@ PERMISSION_MATRIX: list[dict[str, Any]] = [
         ("Create and edit agents", "agents:write"),
         ("Delete agents", "agents:delete"),
         ("Test an agent in the browser", "calls:test"),
-        ("Call a typed phone number", "calls:dial"),
+        ("Place a phone test call from an agent", "calls:phone"),
+        ("Call a contact through the secure gateway", "calls:dial"),
         ("View caller IDs", "numbers:read"),
         ("Attach and detach caller IDs", "numbers:write"),
         ("View knowledge base", "knowledge:read"),
@@ -309,7 +315,7 @@ ROUTE_POLICY: dict[tuple[str, str], str] = {
     ("GET", f"{_P}/phone-numbers/activity"): "numbers:read",
     ("DELETE", f"{_P}/phone-numbers/remove"): "numbers:write",
     # calls
-    ("POST", f"{_P}/calls/outbound"): "calls:dial",
+    ("POST", f"{_P}/calls/outbound"): "calls:phone",
     ("POST", f"{_P}/calls/inbound"): "calls:update",
     ("POST", f"{_P}/calls/outbound/register"): "calls:update",
     ("GET", f"{_P}/calls/by-provider-sid/{{provider_call_sid}}"): SERVICE,

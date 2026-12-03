@@ -262,7 +262,7 @@ interface AgentCardAccess {
   canDelete: boolean;
   /** Browser test call to the agent (calls:test). */
   canTestBrowser: boolean;
-  /** Ring a typed phone number from the agent (calls:dial). */
+  /** Ring a typed phone number from the agent (calls:phone, every role). */
   canDial: boolean;
 }
 
@@ -308,8 +308,8 @@ function AgentCard({
   onArchive,
 }: AgentCardProps) {
   const isTelephony = raw?.agent_category === "telephony";
-  // Phone test calls need calls:dial (the Super admin only). Other roles still
-  // see the button, disabled, with the reason, rather than no button at all.
+  // Phone test calls need calls:phone (every role has it); without a number the
+  // button shows disabled, with the reason, rather than no button at all.
   const canTestCall = isTelephony && Boolean(raw?.linked_phone_number) && access.canDial;
   const showTestButton = isTelephony ? access.canDial || access.canTestBrowser : access.canTestBrowser;
   const testCallReason = !isTelephony
@@ -317,7 +317,7 @@ function AgentCard({
     : !raw?.linked_phone_number
       ? "Attach a phone number to this agent first"
       : !access.canDial
-        ? "Only your organisation's Super admin can place phone test calls"
+        ? "Your role can't place phone test calls"
         : undefined;
   const status = linkStatus(raw);
   const statusStyle = LINK_STATUS_STYLES[status.tone];
@@ -423,7 +423,7 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
     canWrite: can("agents:write"),
     canDelete: can("agents:delete"),
     canTestBrowser: can("calls:test"),
-    canDial: can("calls:dial"),
+    canDial: can("calls:phone"),
   };
   const router = useRouter();
   const [agents, setAgents] = useState<DashboardAgent[]>([]);

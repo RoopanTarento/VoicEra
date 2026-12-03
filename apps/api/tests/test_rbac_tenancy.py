@@ -89,8 +89,11 @@ def test_role_catalogue_is_consistent():
         assert rbac.permissions_for(role) & owner_only == set(), role
     assert rbac.permissions_for("campaign_manager") >= {"campaigns:run", "lists:read", "recordings:read"}
     assert rbac.permissions_for("member") == {
-        "agents:read", "knowledge:read", "numbers:read", "campaigns:read", "calls:read", "analytics:read", "members:read"
+        "agents:read", "knowledge:read", "numbers:read", "campaigns:read", "calls:read", "analytics:read", "members:read",
+        "calls:phone",
     }
+    # Phone test calls from an agent are open to every role.
+    assert all("calls:phone" in rbac.permissions_for(role) for role in rbac.ROLES)
     assert "super_admin" not in rbac.ASSIGNABLE_ROLES
     shown = {perm for group in rbac.PERMISSION_MATRIX for _, perm in group["rows"]}
     assert set(rbac.PERMISSIONS) - shown <= {"calls:update", "platform:manage"}
@@ -115,7 +118,7 @@ MATRIX = [
     ("DELETE", "/api/v1/contact-lists/CSET-missing", None, "contacts:write"),
     ("GET", "/api/v1/secure/overview", None, "security:read"),
     ("GET", "/api/v1/secure/gateway/activity", None, "gateway:read"),
-    ("POST", "/api/v1/calls/outbound", {}, "calls:dial"),
+    ("POST", "/api/v1/calls/outbound", {}, "calls:phone"),
     ("POST", "/api/v1/calls/web", {}, "calls:test"),
     ("GET", "/api/v1/auth/configured", None, "integrations:read"),
     ("POST", "/api/v1/agents", {}, "agents:write"),
