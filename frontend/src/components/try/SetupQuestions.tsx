@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, FileText, FileUp, Globe, Library, Monitor, Plus, Search, Smartphone, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, FileUp, Globe, Library, Monitor, Plus, Search, Smartphone, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Field";
 import { Spinner } from "@/components/ui/Spinner";
@@ -239,7 +239,7 @@ function StatusTag({ status }: { status: string }) {
   return <span className={`text-[12.5px] ${status === "Verified" ? "text-v-ok-ink" : "text-v-warn-ink"}`}>{status}</span>;
 }
 
-const FIRST_TOPICS = 8;
+const FIRST_TOPICS = 6;
 const MAX_OWN_SOURCES = 3;
 
 /** A small on/off switch. */
@@ -260,8 +260,38 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) 
 
 const plural = (word: string) => (/s$/i.test(word) ? word : `${word}s`);
 
-/** The sector's built-in cards as topic chips: all in by default, tap one to
- * leave it out. Tabs filter by kind (Benefit, FAQ, Service…), a search box
+/** A colour per kind of document, so the grid scans at a glance. */
+const DOC_TONES: Record<string, { sheet: string; band: string; ink: string }> = {
+  Benefit: { sheet: "#eaf0ff", band: "#1f4ee8", ink: "#1f4ee8" },
+  FAQ: { sheet: "#fff4e5", band: "#d98324", ink: "#a96a16" },
+  Service: { sheet: "#e6f6ef", band: "#0f9d6b", ink: "#0b7a53" },
+};
+const OTHER_TONE = { sheet: "#f1eee8", band: "#6b7280", ink: "#4c5460" };
+const toneOf = (kind: string) => DOC_TONES[kind] ?? OTHER_TONE;
+
+/** A small document: a page with a folded corner, a coloured band and a few lines. */
+function DocGlyph({ kind, label, muted = false }: { kind: string; label?: string; muted?: boolean }) {
+  const t = muted ? OTHER_TONE : toneOf(kind);
+  return (
+    <span className="relative inline-flex shrink-0" aria-hidden="true">
+      <svg width="34" height="42" viewBox="0 0 34 42" fill="none">
+        <path d="M3 1h20l10 10v28a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Z" fill={t.sheet} stroke={t.band} strokeOpacity=".35" />
+        <path d="M23 1v8a2 2 0 0 0 2 2h8" fill="#fff" stroke={t.band} strokeOpacity=".35" />
+        <rect x="6" y="17" width="16" height="2.4" rx="1.2" fill={t.band} fillOpacity=".55" />
+        <rect x="6" y="22.5" width="21" height="2.4" rx="1.2" fill={t.band} fillOpacity=".3" />
+        <rect x="6" y="28" width="13" height="2.4" rx="1.2" fill={t.band} fillOpacity=".3" />
+      </svg>
+      {label ? (
+        <span className="absolute -bottom-1 -left-1 rounded-[4px] px-1 py-px font-mono text-[8px] font-bold uppercase tracking-[.06em] text-white" style={{ background: t.band }}>
+          {label}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** The sector's built-in knowledge as a grid of documents: all in by default,
+ * tap one to leave it out. Tabs filter by kind (Benefit, FAQ, Service…), a search box
  * narrows them, and Select all / Deselect all act on what's showing. */
 function TopicChips({
   cards,
@@ -279,7 +309,6 @@ function TopicChips({
   const [kind, setKind] = useState<string>("all");
   const [query, setQuery] = useState("");
   const toggle = (id: string) => onExcluded(excluded.includes(id) ? excluded.filter((x) => x !== id) : [...excluded, id]);
-  const partly = cards.some((c) => c.status !== "Verified");
   const kinds = Array.from(new Set(cards.map((c) => c.type))).map((t) => ({ type: t, count: cards.filter((c) => c.type === t).length }));
   const q = query.trim().toLowerCase();
   const visible = cards.filter((c) => (kind === "all" || c.type === kind) && (!q || c.title.toLowerCase().includes(q)));
@@ -294,7 +323,7 @@ function TopicChips({
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 self-start text-[14px] font-semibold text-v-accent hover:text-v-accent-deep">
-        Choose topics
+        Choose documents
         <ChevronDown className="size-4" strokeWidth={2} />
       </button>
     );
@@ -319,19 +348,19 @@ function TopicChips({
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" aria-label="Filter topics by kind" className="scrollbar-hide -mx-1 flex gap-1 overflow-x-auto px-1">
+        <div role="tablist" aria-label="Filter documents by kind" className="scrollbar-hide -mx-1 flex gap-1 overflow-x-auto px-1">
           {tab("all", "All", cards.length)}
           {kinds.length > 1 ? kinds.map((k) => tab(k.type, plural(k.type), k.count)) : null}
         </div>
         {cards.length > FIRST_TOPICS ? (
           <label className="relative block sm:w-[200px]">
-            <span className="sr-only">Search topics</span>
+            <span className="sr-only">Search documents</span>
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-v-muted" strokeWidth={2} />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search topics"
+              placeholder="Search documents"
               className="h-8 w-full rounded-full border border-v-line bg-white pl-8 pr-3 text-[13px] outline-none transition-colors placeholder:text-v-dim focus:border-v-accent"
             />
           </label>
@@ -341,7 +370,7 @@ function TopicChips({
       <div className="flex flex-wrap items-center justify-between gap-2 border-y border-v-hairline py-2">
         <span className="text-[12.5px] text-v-muted-2">
           <span className="font-semibold tabular-nums text-v-fg">{selected}</span> of {cards.length} selected
-          <span className="hidden text-v-muted sm:inline"> · tap a topic to leave it out</span>
+          <span className="hidden text-v-muted sm:inline"> · tap a document to leave it out</span>
         </span>
         <span className="flex items-center gap-1">
           <button
@@ -367,52 +396,66 @@ function TopicChips({
       </div>
 
       {shown.length ? (
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+        <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2">
           {shown.map((c) => {
             const on = !excluded.includes(c.card_id);
+            const partlyVerified = c.status !== "Verified";
             return (
               <li key={c.card_id}>
                 <button
                   type="button"
                   aria-pressed={on}
-                  title={`${c.type} · ${c.status}`}
+                  title={`${c.title} · ${c.type} · ${c.status}`}
                   onClick={() => toggle(c.card_id)}
-                  className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
-                    on ? "border-v-accent/30 bg-v-pale text-v-fg hover:border-v-accent/60" : "border-dashed border-v-line-strong bg-white text-v-muted line-through decoration-v-muted/60"
+                  className={`group relative flex h-full w-full items-start gap-3 rounded-[12px] border p-3 pr-9 text-left transition-[border-color,background-color,box-shadow,opacity] ${
+                    on
+                      ? "border-v-line bg-white hover:border-v-accent/50 hover:shadow-[0_6px_18px_-12px_rgba(31,78,232,.45)]"
+                      : "border-dashed border-v-line-strong bg-v-surface-sunk opacity-60 hover:opacity-90"
                   }`}
                 >
-                  {on ? <Check className="size-3.5 shrink-0 text-v-accent" strokeWidth={2.6} /> : <Plus className="size-3.5 shrink-0" strokeWidth={2.2} />}
-                  <span className="truncate">{c.title}</span>
-                  {c.status !== "Verified" ? <span className="size-1.5 shrink-0 rounded-full bg-v-warning" aria-label="Partly verified" /> : null}
+                  <DocGlyph kind={c.type} muted={!on} />
+                  <span className="flex min-w-0 flex-col gap-1 pt-0.5">
+                    <span className={`line-clamp-2 text-[13.5px] font-semibold leading-snug ${on ? "text-v-fg" : "text-v-muted-2"}`}>{c.title}</span>
+                    <span className="flex items-center gap-1.5 text-[11.5px] text-v-muted">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[.08em]" style={{ color: on ? toneOf(c.type).ink : undefined }}>
+                        {c.type}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className={partlyVerified ? "text-v-warning-deep" : ""}>{partlyVerified ? "Partly verified" : "Verified"}</span>
+                    </span>
+                  </span>
+                  <span
+                    className={`absolute right-2.5 top-2.5 flex size-5 items-center justify-center rounded-full transition-colors ${
+                      on ? "bg-v-accent text-white" : "border-[1.5px] border-v-line-strong bg-white text-transparent group-hover:text-v-muted"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    <Check className="size-3" strokeWidth={3} />
+                  </span>
                 </button>
               </li>
             );
           })}
         </ul>
       ) : (
-        <p className="m-0 text-[13px] text-v-muted">No topics match &ldquo;{query}&rdquo;.</p>
+        <p className="m-0 text-[13px] text-v-muted">No documents match &ldquo;{query}&rdquo;.</p>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-v-muted">
         {!narrowed && cards.length > FIRST_TOPICS ? (
           <button type="button" onClick={() => setAll((v) => !v)} className="font-semibold text-v-accent hover:text-v-accent-deep">
-            {all ? "Show fewer" : `Show all ${cards.length} topics`}
+            {all ? "Show fewer" : `Show all ${cards.length} documents`}
           </button>
         ) : (
           <span />
         )}
-        {partly ? (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-v-warning" /> Partly verified
-          </span>
-        ) : null}
       </div>
     </div>
   );
 }
 
 /** What the agent answers from: the sector's built-in knowledge base (on by
- * default, topics as chips) and, optionally, the visitor's own document or
+ * default, shown as documents) and, optionally, the visitor's own document or
  * website link (kept for the session only). */
 function KnowledgePanel({
   sector,
@@ -471,7 +514,7 @@ function KnowledgePanel({
             <span className="text-[16px] font-semibold">Built-in knowledge base</span>
             <span className="text-[13.5px] text-v-muted-2">
               {setup.sampleKnowledge
-                ? `${kept} of ${sources.cards.count} ${sources.cards.count === 1 ? "topic" : "topics"} for ${sector.name}${flows ? ` · ${flows} question ${flows === 1 ? "flow" : "flows"}` : ""}`
+                ? `${kept} of ${sources.cards.count} ${sources.cards.count === 1 ? "document" : "documents"} for ${sector.name}${flows ? ` · ${flows} question ${flows === 1 ? "flow" : "flows"}` : ""}`
                 : `Off · the agent answers only from what you add below`}
             </span>
           </span>
@@ -561,31 +604,36 @@ function KnowledgePanel({
           </p>
         ) : null}
         {setup.added.length ? (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {setup.added.map((a) => (
-              <li key={a.source_id} className="flex items-center gap-3 rounded-v-md border border-v-line bg-white px-4 py-3 animate-v-rise">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-v-pale text-v-accent">
-                  {a.kind === "link" ? <Globe className="size-4" strokeWidth={1.9} /> : <FileText className="size-4" strokeWidth={1.9} />}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[14.5px] font-semibold">{a.name}</span>
-                  <span className="text-[12.5px] text-v-muted-2">
-                    {a.card_count} {a.card_count === 1 ? "topic" : "topics"} found
+          <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 sm:grid-cols-2">
+            {setup.added.map((a) => {
+              const ext = a.kind === "link" ? "web" : (a.name.split(".").pop() ?? "doc").slice(0, 4);
+              return (
+                <li key={a.source_id} className="relative flex items-start gap-3 rounded-[12px] border border-v-line bg-white p-3 pr-9 animate-v-rise">
+                  <DocGlyph kind="yours" label={ext} />
+                  <span className="flex min-w-0 flex-col gap-1 pt-0.5">
+                    <span className="line-clamp-2 break-all text-[13.5px] font-semibold leading-snug" title={a.name}>
+                      {a.name}
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[11.5px] text-v-muted">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[.08em] text-v-accent">Yours</span>
+                      <span aria-hidden="true">·</span>
+                      {a.card_count} {a.card_count === 1 ? "section" : "sections"} read
+                    </span>
                   </span>
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${a.name}`}
-                  onClick={() => onSetup({ added: setup.added.filter((x) => x.source_id !== a.source_id) })}
-                  className="rounded-v-sm p-1.5 text-v-muted-2 hover:bg-v-soft hover:text-v-fg"
-                >
-                  <X className="size-4" strokeWidth={2} />
-                </button>
-              </li>
-            ))}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${a.name}`}
+                    onClick={() => onSetup({ added: setup.added.filter((x) => x.source_id !== a.source_id) })}
+                    className="absolute right-2 top-2 rounded-v-sm p-1 text-v-muted-2 hover:bg-v-soft hover:text-v-fg"
+                  >
+                    <X className="size-4" strokeWidth={2} />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : null}
-        <p className="m-0 text-[12.5px] text-v-muted">Used for this test only, then deleted. Only verified and partly verified topics are loaded.</p>
+        <p className="m-0 text-[12.5px] text-v-muted">Used for this test only, then deleted. Only verified and partly verified documents are loaded.</p>
       </section>
 
       {!hasKnowledge(setup, sources) ? (
