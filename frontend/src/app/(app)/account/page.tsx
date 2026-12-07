@@ -1,15 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Account } from "@/components/dashboard/Account";
-import { useToast } from "@/components/ui/useToast";
-
+/** Your account now lives in Settings. */
 export default function AccountPage() {
-  const { notify, toastNode } = useToast();
-
-  return (
-    <main className="flex w-full flex-col gap-6">
-      <Account onNotify={notify} />
-      {toastNode}
-    </main>
-  );
+  redirect("/settings");
 }

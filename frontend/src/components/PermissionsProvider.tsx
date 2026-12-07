@@ -119,7 +119,7 @@ export function RequirePermission({
     <div className="mx-auto mt-16 max-w-md rounded-v-xl border border-v-line bg-v-panel p-6 text-center">
       <p className="text-base font-medium text-v-fg">Your role can&apos;t {what}</p>
       <p className="mt-2 text-sm font-light leading-relaxed text-v-muted">
-        You&apos;re signed in as {me?.role_label ?? "a member"}. See Workspace → Roles &amp; Permissions for what each
+        You&apos;re signed in as {me?.role_label ?? "a member"}. See Settings → Roles &amp; permissions for what each
         role can do, or ask your organisation&apos;s Super admin or an Admin to change your role.
       </p>
     </div>

@@ -1,4 +1,4 @@
-import { ButtonHTMLAttributes, forwardRef } from "react";
+import { ButtonHTMLAttributes, forwardRef, type Ref } from "react";
 
 type Variant = "primary" | "dark" | "outline" | "ghost" | "pill-link" | "danger-outline";
 type Size = "sm" | "md";
@@ -24,6 +24,8 @@ const variants: Record<Variant, string> = {
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
+  /** React 19 passes refs as props; spread onto the button with the rest. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({

@@ -1,11 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Roles } from "@/components/dashboard/Roles";
-
+/** Roles & permissions now lives in Settings. */
 export default function RolesPage() {
-  return (
-    <main className="flex w-full flex-col gap-6">
-      <Roles />
-    </main>
-  );
+  redirect("/settings?tab=roles");
 }

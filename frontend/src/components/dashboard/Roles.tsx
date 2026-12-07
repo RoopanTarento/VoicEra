@@ -101,7 +101,8 @@ function Mark({ yes }: { yes: boolean }) {
 
 /** Read-only: what each of the three roles can do. Roles are changed on the
  * Members page, never here. */
-export function Roles() {
+/** ``embedded``: shown as a tab of Settings, which carries the page title. */
+export function Roles({ embedded = false }: { embedded?: boolean } = {}) {
   const { me } = usePermissions();
   const [catalogue, setCatalogue] = useState<RoleCatalogue | null>(null);
   const [error, setError] = useState("");
@@ -129,8 +130,9 @@ export function Roles() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5 border-b border-v-line pb-6">
-        <h1 className="text-3xl font-semibold tracking-tight">Roles &amp; Permissions</h1>
+      <div className={embedded ? "flex flex-col gap-1" : "flex flex-col gap-1.5 border-b border-v-line pb-6"}>
+        {/* In Settings the tab already names it. */}
+        {embedded ? null : <h1 className="text-3xl font-semibold tracking-tight">Roles &amp; Permissions</h1>}
         <p className="max-w-[70ch] text-sm font-light leading-relaxed text-v-muted">
           What each of the three roles in your organisation can do. Roles are fixed; this page is for reference.
           {me?.role_label ? ` You're signed in as ${me.role_label}.` : ""}

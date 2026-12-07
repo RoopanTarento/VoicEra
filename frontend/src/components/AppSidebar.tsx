@@ -10,13 +10,13 @@ import {
   FileText,
   Gauge,
   Hash,
-  KeySquare,
   Layers,
   ListChecks,
   PhoneCall,
   PlayCircle,
   Plug,
   ScrollText,
+  Settings,
   TrendingUp,
   User,
   Users,
@@ -168,19 +168,21 @@ export function AppSidebar() {
           tourId: "nav-members",
         },
         {
-          key: "roles",
-          label: "Roles & Permissions",
-          icon: <KeySquare className={iconClass} strokeWidth={1.8} />,
-          active: isRoute("/roles"),
-          onClick: () => router.push("/roles"),
-        },
-        {
           key: "integrations",
           label: "Integrations",
           icon: <Plug className={iconClass} strokeWidth={1.8} />,
           active: isRoute("/integrations"),
           onClick: () => router.push("/integrations"),
           tourId: "nav-integrations",
+        },
+        {
+          // Account and Roles & permissions, as tabs.
+          key: "settings",
+          label: "Settings",
+          icon: <Settings className={iconClass} strokeWidth={1.8} />,
+          active: isRoute("/settings") || isRoute("/account") || isRoute("/roles"),
+          onClick: () => router.push("/settings"),
+          tourId: "nav-settings",
         },
       ],
     },
@@ -241,7 +243,7 @@ export function AppSidebar() {
             orgId={session?.orgId ?? ""}
             role={me?.role ?? session?.role ?? "member"}
             expanded={expanded}
-            onAccount={() => router.push("/account")}
+            onAccount={() => router.push("/settings")}
             onMembers={() => router.push("/members")}
             onSignOut={signOut}
           />
