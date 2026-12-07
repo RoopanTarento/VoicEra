@@ -204,3 +204,13 @@ def test_limits_endpoint_shows_every_limit_with_this_workspaces_use(client, secu
     assert body["languages"] == "11"
     assert body["knowledge_base"]["max_mb"] == 25 and body["knowledge_base"]["language"] == "English"
     assert body["contact_lists"]["max_mb"] == 5
+
+
+def test_limits_endpoint_lists_the_providers_the_platform_lends(client, secure_db, monkeypatch):
+    """Integrations shows these under "Provided by your sandbox": ids only, no keys."""
+    from app.services import auth_service
+
+    headers = _org(secure_db, "sb07")
+    monkeypatch.setattr(auth_service, "lent_providers", lambda: {"openai_compatible", "openai"})
+    body = client.get("/api/v1/sandbox/limits", headers=headers).json()
+    assert body["lent_providers"] == ["openai", "openai_compatible"]

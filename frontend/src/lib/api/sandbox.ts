@@ -18,6 +18,8 @@ export interface SandboxLimits {
   languages: string;
   knowledge_base: { max_mb: number; documents?: null; format?: string; language?: string };
   contact_lists: { max_mb: number; formats: string[] };
+  /** Provider ids the platform lends every workspace (e.g. openai, openai_compatible). */
+  lent_providers?: string[];
 }
 
 export function getSandboxLimits(): Promise<SandboxLimits> {

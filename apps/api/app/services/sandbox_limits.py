@@ -356,6 +356,18 @@ def _mb(value: int) -> int:
     return int(value // (1024 * 1024))
 
 
+def _lent_providers() -> list[str]:
+    """Provider ids the platform lends every workspace (DEFAULT_PROVIDERS with a
+    key in place). Ids only, never keys."""
+    from app.services import auth_service
+
+    try:
+        return sorted(auth_service.lent_providers())
+    except Exception:
+        logger.warning("Couldn't list the platform's lent providers", exc_info=True)
+        return []
+
+
 def summary(org_id: str, ip: str | None) -> dict[str, Any]:
     """Every limit, with this organisation's (and this network's) use where it has one."""
     now = _now()
@@ -389,4 +401,6 @@ def summary(org_id: str, ip: str | None) -> dict[str, Any]:
         "languages": LANGUAGES_LABEL,
         "knowledge_base": {"documents": None, "max_mb": _mb(settings.KB_MAX_UPLOAD_BYTES), "format": "PDF", "language": "English"},
         "contact_lists": {"max_mb": _mb(contact_list_max_bytes()), "formats": [".csv", ".xlsx"]},
+        # So Integrations can list what comes with the sandbox (e.g. OpenAI and Gemma).
+        "lent_providers": _lent_providers(),
     }

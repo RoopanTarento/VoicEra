@@ -518,6 +518,7 @@ export function Integrations({
   // On the sandbox the fixed stack is listed first as "Provided by your
   // sandbox"; every provider can still be connected with your own keys.
   const [sandbox, setSandbox] = useState(false);
+  const [lent, setLent] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -530,6 +531,7 @@ export function Integrations({
       setCatalog(cat);
       setConfigured(cfg);
       setSandbox(Boolean(limits?.enabled));
+      setLent(limits?.lent_providers ?? []);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not load integrations.");
     } finally {
@@ -645,6 +647,15 @@ export function Integrations({
     }
   }
 
+  // The fixed stack, plus any other model the platform lends every workspace:
+  // today your team's own Gemma server (OpenAI-compatible), next to OpenAI.
+  const provided = [
+    ...FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })),
+    ...(lent.includes("openai_compatible")
+      ? [{ key: "openai_compatible", kind: "LLM", name: "Gemma (OpenAI-compatible)", role: "Thinks · pick it per agent" }]
+      : []),
+  ];
+
   const hasActiveFilters =
     search.trim().length > 0 || activeKind !== "all" || activeProviderType !== "all";
   const clearFilters = () => {
@@ -668,11 +679,11 @@ export function Integrations({
         <section className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <h2 className="font-mono text-[10px] uppercase tracking-[.16em] text-v-muted">Provided by your sandbox</h2>
-            <Badge tone="accent">{FIXED_STACK.length}</Badge>
+            <Badge tone="accent">{provided.length}</Badge>
           </div>
           <div className="overflow-hidden rounded-v-md border border-v-line bg-white">
             <div className="divide-y divide-v-line">
-              {FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })).map((p) => (
+              {provided.map((p) => (
                 <div key={p.key} className="flex items-center justify-between gap-3 px-4 py-3.5">
                   <div className="flex min-w-0 items-center gap-3">
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/10">

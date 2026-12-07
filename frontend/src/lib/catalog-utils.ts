@@ -277,6 +277,8 @@ export function humanizeFieldKey(key: string): string {
   return key
     .replace(/_/g, " ")
     .replace(/\bapi\b/i, "API")
+    .replace(/\burl\b/i, "URL")
+    .replace(/\bid\b/i, "ID")
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
