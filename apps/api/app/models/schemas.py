@@ -227,10 +227,10 @@ class AutomaticCallEnding(BaseModel):
 class VadSettings(BaseModel):
     """Silero VAD thresholds for turn detection (Pipecat VADParams)."""
 
-    confidence: float = Field(default=0.3, ge=0, le=1)
-    start_secs: float = Field(default=0.1, ge=0)
+    confidence: float = Field(default=0.7, ge=0, le=1)
+    start_secs: float = Field(default=0.2, ge=0)
     stop_secs: float = Field(default=0.4, ge=0)
-    min_volume: float = Field(default=0.5, ge=0, le=1)
+    min_volume: float = Field(default=0.6, ge=0, le=1)
 
 
 class AgentBehaviour(BaseModel):
@@ -256,16 +256,16 @@ class AgentBehaviour(BaseModel):
                         "graceful_llm_call_ending": True,
                     },
                     "vad": {
-                        "confidence": 0.3,
-                        "start_secs": 0.1,
+                        "confidence": 0.7,
+                        "start_secs": 0.2,
                         "stop_secs": 0.4,
-                        "min_volume": 0.5,
+                        "min_volume": 0.6,
                     },
                     "vad_idle": {
-                        "confidence": 0.3,
-                        "start_secs": 0.1,
+                        "confidence": 0.7,
+                        "start_secs": 0.2,
                         "stop_secs": 0.4,
-                        "min_volume": 0.5,
+                        "min_volume": 0.6,
                     },
                 }
             ]

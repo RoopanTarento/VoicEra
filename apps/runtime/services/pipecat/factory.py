@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker, ProcessorUnusablePolicy
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -32,6 +31,11 @@ from apps.runtime.services.pipecat.call_ending import configure_call_ending
 from apps.runtime.services.language_switch.tools import configure_language_switching
 from apps.runtime.services.pipecat.config import PipelineConfig
 from apps.runtime.services.pipecat.metrics.writer import CallMetricsWriter
+from apps.runtime.services.pipecat.noise_guard import (
+    NoiseGuardedSileroVADAnalyzer,
+    TranscriptActivityTap,
+    noise_guard_from_behaviour,
+)
 from apps.runtime.services.pipecat.vad import (
     VadProfileSwitcher,
     vad_params_from_behaviour,
@@ -72,7 +76,11 @@ def build_pipeline_components(
 ) -> PipelineComponents:
     speaking_vad = vad_params_from_behaviour(behaviour, key="vad")
     idle_vad = vad_params_from_behaviour(behaviour, key="vad_idle")
-    vad_analyzer = SileroVADAnalyzer(
+    # Silero, plus a guard that ends a turn stuck "speaking" on background
+    # noise (see noise_guard.py).
+    noise_guard = noise_guard_from_behaviour(behaviour)
+    vad_analyzer = NoiseGuardedSileroVADAnalyzer(
+        guard=noise_guard,
         sample_rate=sample_rate,
         params=idle_vad,
     )
@@ -172,6 +180,7 @@ def build_pipeline_components(
         transport.input(),
         vad_switcher,
         stt,
+        TranscriptActivityTap(noise_guard),
         user_aggregator,
     ]
     if kb_context_processor is not None:

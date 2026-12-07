@@ -12,11 +12,13 @@ from pipecat.frames.frames import (
 )
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
+# Pipecat's tested confidence, start and volume (0.7 / 0.2s / 0.6); the older
+# 0.3 / 0.1s / 0.5 took ordinary room noise for speech. stop_secs stays 0.4s.
 DEFAULT_VAD = {
-    "confidence": 0.3,
-    "start_secs": 0.1,
+    "confidence": 0.7,
+    "start_secs": 0.2,
     "stop_secs": 0.4,
-    "min_volume": 0.5,
+    "min_volume": 0.6,
 }
 
 

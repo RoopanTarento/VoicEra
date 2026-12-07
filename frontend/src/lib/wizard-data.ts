@@ -296,14 +296,16 @@ export const DEFAULT_FORM: AgentForm = {
   onlineDetectionClosingMessage: "I'll end the call now. Goodbye.",
   autoCallEndingEnabled: false,
   autoCallEndingGraceful: false,
-  vadConfidence: 0.3,
-  vadStartSecs: 0.1,
+  // Phone-line defaults (Pipecat's tested confidence, start and volume): the
+  // older 0.3 / 0.1s / 0.5 took ordinary room noise for speech.
+  vadConfidence: 0.7,
+  vadStartSecs: 0.2,
   vadStopSecs: 0.4,
-  vadMinVolume: 0.5,
-  vadIdleConfidence: 0.3,
-  vadIdleStartSecs: 0.1,
+  vadMinVolume: 0.6,
+  vadIdleConfidence: 0.7,
+  vadIdleStartSecs: 0.2,
   vadIdleStopSecs: 0.4,
-  vadIdleMinVolume: 0.5,
+  vadIdleMinVolume: 0.6,
 };
 
 export interface TestTurn {
