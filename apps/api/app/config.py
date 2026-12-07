@@ -263,7 +263,15 @@ class Settings(BaseSettings):
 
     # Public "try an agent" preview (no sign-up). See app/services/try_agent.py.
     TRY_ENABLED: bool = Field(default=True, description="Serve the public /try preview endpoints")
-    TRY_LLM_PROVIDER: str = Field(default="openai", description="openai, groq or openrouter")
+    TRY_LLM_PROVIDER: str = Field(
+        default="openai",
+        description=(
+            "AI model for the preview's calls, in order of preference (comma-separated): openai, groq, "
+            "openrouter or openai_compatible (a server connected under Integrations with its own base URL, "
+            "e.g. Gemma; list it in DEFAULT_PROVIDERS too). The builder's own text stays on openai, groq "
+            "or openrouter. E.g. 'openai_compatible,openai' falls back to OpenAI when the server isn't set up."
+        ),
+    )
     TRY_LLM_MODEL: str = Field(default="", description="Blank = gpt-4.1 on OpenAI (the demo spec's model)")
     TRY_LLM_API_KEY: str = Field(
         default="",

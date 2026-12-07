@@ -525,3 +525,18 @@ def test_signed_in_phone_calls_use_the_sandbox_number_and_its_minutes(client, se
     secure_db["Agents"].update_one({"agent_id": prep["agent_id"]}, {"$set": {"try_preview.expires_at": "2000-01-01T00:00:00+00:00"}})
     try_agent._sweep_expired()
     assert secure_db["CallLogs"].count_documents({"billed_org_id": "ws02"}) == 2
+
+
+def test_preview_calls_can_run_on_an_openai_compatible_server(monkeypatch):
+    """TRY_LLM_PROVIDER=openai_compatible,openai: the call's AI model is the team's own
+    server (e.g. Gemma) when it's set up, and OpenAI when it isn't."""
+    monkeypatch.setattr(settings, "TRY_STT_PROVIDERS", "openai")
+    monkeypatch.setattr(settings, "TRY_TTS_PROVIDERS", "openai")
+    monkeypatch.setattr(settings, "TRY_LLM_PROVIDER", "openai_compatible,openai")
+    monkeypatch.setattr(settings, "TRY_LLM_MODEL", "")
+    llm = try_stack.build_models("en", {"openai", "openai_compatible"})["llm_config"]
+    assert (llm["provider"], llm["model"]) == ("openai_compatible", "gemma-4-26b-a4b")
+    # The server's address is a stored secret, never part of the agent's config.
+    assert "base_url" not in llm and "api_key" not in llm
+    fallback = try_stack.build_models("en", {"openai"})["llm_config"]
+    assert (fallback["provider"], fallback["model"]) == ("openai", try_stack.PREVIEW_LLM_MODELS["openai"])

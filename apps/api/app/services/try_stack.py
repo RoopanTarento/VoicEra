@@ -19,7 +19,14 @@ from apps.providers.schema import list_providers, provider_settings
 _NON_FIELD_KEYS = {"model", "language"}
 
 # Default AI model for the preview on each provider (TRY_LLM_MODEL overrides).
-PREVIEW_LLM_MODELS = {"openai": "gpt-4.1", "groq": "openai/gpt-oss-120b", "openrouter": "openai/gpt-4.1"}
+PREVIEW_LLM_MODELS = {
+    "openai": "gpt-4.1",
+    "groq": "openai/gpt-oss-120b",
+    "openrouter": "openai/gpt-4.1",
+    # A team's own OpenAI-compatible server (e.g. Gemma); its address and key
+    # come from the lending workspace's Integrations.
+    "openai_compatible": "gemma-4-26b-a4b",
+}
 
 
 class StackError(Exception):
