@@ -31,3 +31,10 @@ def test_a_stray_bracket_gives_its_text_back():
 
 def test_hyphens_inside_words_and_numbers_stay():
     assert spoken("PM-KISAN pays six thousand, 1-800-180-1551.") == "PM-KISAN pays six thousand, 1-800-180-1551."
+
+
+def test_call_records_written_as_text_are_never_spoken():
+    assert spoken('Thank you. \n\n{\n "topic_asked": "weather",\n "answered": "no"\n}') == "Thank you. \n\n"
+    assert spoken("धन्यवाद। ", "\n\n``", "`json\n{\"ready\": \"yes\"}\n`", "``") == "धन्यवाद। \n\n"
+    assert spoken("Bye. {", '"a": {"b": 1}', "} See you.") == "Bye.  See you."
+    assert spoken("Bye. {\"half\": ") == "Bye. "  # an unclosed record stays dropped

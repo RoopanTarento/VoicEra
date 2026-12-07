@@ -12,6 +12,9 @@ from __future__ import annotations
 from pipecat.frames.frames import Frame, LLMFullResponseEndFrame, LLMFullResponseStartFrame, LLMTextFrame
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
+# Models also sometimes write a tool's data as text ("{...}", a ```json block)
+# instead of calling the tool; that is dropped too.
+#
 # Longer than this inside "[...]" is probably real text with a stray "[":
 # give it back rather than swallow the rest of the reply.
 MAX_BRACKET_CHARS = 80
@@ -26,11 +29,31 @@ class SpeechTextCleaner:
 
     def reset(self) -> None:
         self._bracket: str | None = None  # text inside an open "[", if any
+        self._braces = 0  # depth inside "{...}": data (a call record), never speech
+        self._fence = False  # inside a ``` code block
+        self._ticks = 0  # backticks in a row, across chunks
         self._line_start = True
 
     def feed(self, chunk: str) -> str:
         out: list[str] = []
         for ch in chunk:
+            # ``` code blocks: everything inside is dropped (e.g. ```json {...} ```).
+            if ch == "`":
+                self._ticks += 1
+                if self._ticks == 3:
+                    self._fence = not self._fence
+                    self._ticks = 0
+                continue
+            self._ticks = 0
+            if self._fence:
+                continue
+            # {...}: the model wrote data instead of calling a tool. Never spoken.
+            if self._braces:
+                self._braces += 1 if ch == "{" else -1 if ch == "}" else 0
+                continue
+            if ch == "{" and self._bracket is None:
+                self._braces = 1
+                continue
             if self._bracket is not None:
                 if ch == "]":
                     self._bracket = None  # a stage direction: drop it
@@ -48,8 +71,9 @@ class SpeechTextCleaner:
         return self._drop_bullets(text)
 
     def flush(self) -> str:
-        """End of the reply: an unclosed "[" gives its text back."""
-        left = self._bracket or ""
+        """End of the reply: an unclosed "[" gives its text back; an unclosed
+        code block or "{" stays dropped."""
+        left = "" if (self._fence or self._braces) else (self._bracket or "")
         self.reset()
         return left.translate(_MARKS)
 
