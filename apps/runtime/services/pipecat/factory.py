@@ -31,6 +31,8 @@ from apps.runtime.services.pipecat.call_ending import configure_call_ending
 from apps.runtime.services.language_switch.tools import configure_language_switching
 from apps.runtime.services.pipecat.config import PipelineConfig
 from apps.runtime.services.pipecat.metrics.writer import CallMetricsWriter
+from apps.runtime.services.pipecat.turn_taking import turn_stop_strategies
+from apps.runtime.services.language_switch.pool import configured_languages
 from apps.runtime.services.pipecat.noise_guard import (
     NoiseGuardedSileroVADAnalyzer,
     TranscriptActivityTap,
@@ -126,6 +128,9 @@ def build_pipeline_components(
     # > 0 → replace default start strategies with MinWords (STT word count).
     # Leaving strategies unset would keep Pipecat's default, which also includes
     # TranscriptionUserTurnStartStrategy — still word/transcript based.
+    # When the caller has finished: Smart Turn for languages it knows, a short
+    # timer for the rest (see turn_taking.py).
+    stop = turn_stop_strategies(configured_languages(agent), behaviour)
     if config.interruption_min_words > 0:
         user_params.user_turn_strategies = UserTurnStrategies(
             start=[
@@ -133,10 +138,12 @@ def build_pipeline_components(
                     min_words=config.interruption_min_words
                 )
             ],
+            stop=stop,
         )
     else:
         user_params.user_turn_strategies = UserTurnStrategies(
             start=[VADUserTurnStartStrategy()],
+            stop=stop,
         )
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
         context, user_params=user_params

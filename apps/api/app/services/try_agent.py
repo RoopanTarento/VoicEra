@@ -297,6 +297,28 @@ async def _translate_lines(language: str, lines: list[str]) -> list[str]:
 _NOTICES: dict[str, str] = {"en": builder.NOTICE}
 
 
+# Short lines the agent says itself (not the model): a filler while it looks
+# something up, a "still there?" check and a goodbye. Translated once per
+# language; if that fails the agent simply goes without them.
+CALL_PHRASES_EN = [
+    "One moment, let me check.",
+    "Are you still there?",
+    "I'll end the call now. Thank you for calling.",
+]
+_CALL_PHRASES: dict[str, list[str]] = {"en": CALL_PHRASES_EN}
+
+
+async def call_phrases(language: str) -> list[str]:
+    """[filler, still-there, goodbye] in ``language``, or [] if unavailable."""
+    if language not in _CALL_PHRASES:
+        try:
+            _CALL_PHRASES[language] = await _translate_lines(language, CALL_PHRASES_EN)
+        except Exception:
+            logger.warning("Couldn't translate the call phrases into %s; the agent goes without them", language)
+            return []
+    return _CALL_PHRASES[language]
+
+
 async def notice_in(language: str) -> str:
     if language not in _NOTICES:
         _NOTICES[language] = (await _translate_lines(language, [builder.NOTICE]))[0]
@@ -452,29 +474,51 @@ def call_languages() -> list[str]:
     return ready
 
 
+def call_behaviour(phrases: list[str], *, preview: bool) -> dict[str, Any]:
+    """How every builder agent handles the call itself (Package Builder and the
+    public builder alike):
+
+    - the greeting, which carries the AI notice, plays in full: a "hello?" as
+      the caller picks up doesn't cut it off;
+    - the caller interrupts with a word, not a noise (one transcribed word);
+    - VAD thresholds are left to the runtime's phone-line defaults, and it ends
+      the caller's turn by language (see the runtime's turn_taking.py);
+    - a short filler if an answer takes over 1.8 s (a knowledge look-up);
+    - "Are you still there?" after a silence, then a goodbye.
+    """
+    filler, still_there, goodbye = phrases if len(phrases) == 3 else ("", "", "")
+    return {
+        "interruption_min_words": 1,
+        "user_silence_hangup_seconds": 20 if preview else 30,
+        "call_timeout_seconds": settings.TRY_CALL_MAX_SECONDS if preview else None,
+        "ignore_user_speech_before_greeting": True,
+        "hold_messages": [filler] if filler else [],
+        "hold_message_timeout_seconds": 1.8 if filler else None,
+        "user_online_detection_enabled": bool(still_there),
+        "user_online_detection_message": still_there,
+        "user_online_detection_seconds": (10 if preview else 12) if still_there else None,
+        "user_online_detection_repeats": 1 if still_there else None,
+        "user_online_detection_closing_message": goodbye,
+        # The demo's own end_call tool ends the call (and saves the call record).
+        "automatic_call_ending": {"enabled": False, "graceful_llm_call_ending": False},
+    }
+
+
 def _agent_config(
-    snap: dict[str, Any], config: dict[str, Any], opening: str, models: dict[str, Any], *, preview: bool
+    snap: dict[str, Any],
+    config: dict[str, Any],
+    opening: str,
+    models: dict[str, Any],
+    *,
+    preview: bool,
+    phrases: list[str] | None = None,
 ) -> dict[str, Any]:
     _, state_text = builder.initial_state_text(snap, config, opening)
     demo = {k: v for k, v in config.items() if k != "values"} | {"preview": preview, "values": config["values"]}
     return {
         "schema_version": 1,
         "prompts": {"system_prompt": builder.system_prompt(snap, config, opening, state_text), "greeting_message": opening},
-        "behaviour": {
-            "interruption_min_words": 0,
-            "user_silence_hangup_seconds": 20 if preview else 30,
-            "call_timeout_seconds": settings.TRY_CALL_MAX_SECONDS if preview else None,
-            "ignore_user_speech_before_greeting": False,
-            "hold_messages": [],
-            "hold_message_timeout_seconds": None,
-            "user_online_detection_enabled": False,
-            "user_online_detection_message": "",
-            "user_online_detection_seconds": None,
-            "user_online_detection_repeats": None,
-            "user_online_detection_closing_message": "",
-            # The demo's own end_call tool ends the call (and saves the call record).
-            "automatic_call_ending": {"enabled": False, "graceful_llm_call_ending": False},
-        },
+        "behaviour": call_behaviour(phrases or [], preview=preview),
         "language": {"primary": config["language"], "secondary": []},
         "models": models,
         "knowledge_base": {"enabled": False, "mode": "context", "document_ids": [], "top_k": 5},
@@ -565,7 +609,7 @@ async def prepare_call(
             PREVIEW_ORG_ID,
             PREVIEW_CREATOR,
             f"{t['name']} · {s['name']} · {secrets.token_hex(3)}",
-            _agent_config(snap, config, opening, models, preview=True),
+            _agent_config(snap, config, opening, models, preview=True, phrases=await call_phrases(config["language"])),
         )
     except Exception:
         try_allowance.refund_browser_try(taken)
@@ -714,14 +758,15 @@ async def save_to_workspace(org_id: str, email: str, answers: dict[str, Any], gr
     t = builder.template(snap, config["template_id"])
     s = builder.sector(snap, config["sector_id"])
     name = f"{t['name']} · {s['name']} · {language_name(config['language'])}"
+    phrases = await call_phrases(config["language"])
     try:
-        return await _create(org_id, email, name[:80], _agent_config(snap, config, opening, models, preview=False))
+        return await _create(org_id, email, name[:80], _agent_config(snap, config, opening, models, preview=False, phrases=phrases))
     except Exception as exc:
         from app.services import agent_service
 
         if isinstance(exc, agent_service.AgentConflictError):
             return await _create(
-                org_id, email, f"{name[:70]} · {secrets.token_hex(2)}", _agent_config(snap, config, opening, models, preview=False)
+                org_id, email, f"{name[:70]} · {secrets.token_hex(2)}", _agent_config(snap, config, opening, models, preview=False, phrases=phrases)
             )
         raise
 

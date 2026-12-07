@@ -540,3 +540,46 @@ def test_preview_calls_can_run_on_an_openai_compatible_server(monkeypatch):
     assert "base_url" not in llm and "api_key" not in llm
     fallback = try_stack.build_models("en", {"openai"})["llm_config"]
     assert (fallback["provider"], fallback["model"]) == ("openai", try_stack.PREVIEW_LLM_MODELS["openai"])
+
+
+# --- how builder agents handle the call ----------------------------------------------------
+
+
+def test_builder_agents_keep_the_greeting_whole_and_check_on_silent_callers():
+    b = try_agent.call_behaviour(try_agent.CALL_PHRASES_EN, preview=True)
+    assert b["ignore_user_speech_before_greeting"] is True  # the AI notice is always heard
+    assert b["interruption_min_words"] == 1  # a word interrupts, a noise doesn't
+    assert b["hold_messages"] == ["One moment, let me check."] and b["hold_message_timeout_seconds"] == 1.8
+    assert b["user_online_detection_enabled"] is True and b["user_online_detection_seconds"] == 10
+    assert b["user_online_detection_message"] == "Are you still there?"
+    assert "vad" not in b and "vad_idle" not in b  # the runtime's phone-line defaults apply
+    signed_in = try_agent.call_behaviour(try_agent.CALL_PHRASES_EN, preview=False)
+    assert signed_in["user_online_detection_seconds"] == 12 and signed_in["call_timeout_seconds"] is None
+
+
+def test_without_translated_phrases_the_agent_goes_without_filler_or_check():
+    b = try_agent.call_behaviour([], preview=False)
+    assert b["hold_messages"] == [] and b["hold_message_timeout_seconds"] is None
+    assert b["user_online_detection_enabled"] is False
+    assert b["ignore_user_speech_before_greeting"] is True and b["interruption_min_words"] == 1
+
+
+def test_call_phrases_are_translated_once_and_a_failure_is_not_fatal(monkeypatch):
+    calls: list[str] = []
+
+    async def translate(language, lines):
+        calls.append(language)
+        if language == "xx":
+            raise try_agent.TryError("no")
+        return [f"{language}:{line}" for line in lines]
+
+    monkeypatch.setattr(try_agent, "_translate_lines", translate)
+    monkeypatch.setattr(try_agent, "_CALL_PHRASES", {"en": try_agent.CALL_PHRASES_EN})
+    import asyncio
+
+    assert asyncio.run(try_agent.call_phrases("en")) == try_agent.CALL_PHRASES_EN
+    ta = asyncio.run(try_agent.call_phrases("ta"))
+    assert ta[0] == "ta:One moment, let me check." and len(ta) == 3
+    asyncio.run(try_agent.call_phrases("ta"))
+    assert calls == ["ta"]  # cached
+    assert asyncio.run(try_agent.call_phrases("xx")) == []
