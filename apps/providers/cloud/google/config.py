@@ -84,7 +84,7 @@ class GoogleLLMConfig(GoogleAIStudioAuth, GoogleLLMSettings, BaseLLMConfig):
     provider: Literal["google"] = "google"
     model: str = Field(
         default=DEFAULT_LLM_MODEL,
-        description="Google Gemini model identifier.",
+        description="Gemini or Gemma model identifier on Google AI Studio.",
         json_schema_extra={
             "examples": list(LLM_MODELS),
             "allow_custom_input": True,

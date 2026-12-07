@@ -6,6 +6,9 @@ from ...capabilities import expand_settings
 LLM_MODELS: tuple[str, ...] = (
     "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
+    # Gemma 4 (open models), served by the same Gemini API with the same key.
+    "gemma-4-31b-it",
+    "gemma-4-26b-a4b-it",
 )
 
 DEFAULT_LLM_MODEL = "gemini-3.5-flash"

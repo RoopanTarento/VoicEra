@@ -8,7 +8,6 @@ import {
   EyeOff,
   Mic,
   Phone,
-  Presentation,
   Plug,
   Plus,
   Save,
@@ -24,10 +23,8 @@ import { ProviderTypeBadge } from "@/components/ui/ProviderTypeBadge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Dialog, DialogHeader } from "@/components/ui/Dialog";
 import { usePermissions } from "@/components/PermissionsProvider";
-import { CallbackModal } from "@/components/dashboard/CallbackRequest";
 import { FIXED_STACK } from "@/components/try/FixedStack";
 import { getSandboxLimits } from "@/lib/api/sandbox";
-import { myCallbackRequests, type CallbackKind } from "@/lib/api/callbacks";
 import {
   deleteProviderAuth,
   getAuthCatalog,
@@ -38,19 +35,6 @@ import {
 import type { AuthCatalog, AuthProviderCatalog, CatalogPairField } from "@/lib/catalog-types";
 import { AUTH_KIND_ORDER, formatProviderTypeLabel, humanizeFieldKey, secretFieldNames } from "@/lib/catalog-utils";
 
-/** On the sandbox these come with every workspace (the fixed AI stack). */
-const SANDBOX_PROVIDED = new Set<string>(FIXED_STACK.map((s) => s.providerId));
-/** On the sandbox, organisations connect these themselves (their own Plivo
- * account, for their own numbers and campaigns): Connect / Manage as usual. */
-const SELF_CONNECT = new Set<string>(["plivo"]);
-
-function callbackKind(entry: AuthProviderCatalog): CallbackKind {
-  const kinds = entry.kinds ?? [];
-  if (kinds.includes("telephony")) return "telephony";
-  if (kinds.includes("llm")) return "llm";
-  if (kinds.includes("tts")) return "tts";
-  return "asr";
-}
 
 const KIND_META: Record<
   string,
@@ -531,10 +515,9 @@ export function Integrations({
   const [saving, setSaving] = useState(false);
   // Connecting, changing and disconnecting providers: integrations:write.
   const canEdit = usePermissions().can("integrations:write");
-  // The sandbox runs on a fixed stack: other providers get "Request a demo" instead of Connect.
+  // On the sandbox the fixed stack is listed first as "Provided by your
+  // sandbox"; every provider can still be connected with your own keys.
   const [sandbox, setSandbox] = useState(false);
-  const [requested, setRequested] = useState<Set<string>>(new Set());
-  const [callbackFor, setCallbackFor] = useState<ProviderEntry | null>(null);
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -546,13 +529,7 @@ export function Integrations({
       ]);
       setCatalog(cat);
       setConfigured(cfg);
-      const onSandbox = Boolean(limits?.enabled);
-      setSandbox(onSandbox);
-      if (onSandbox) {
-        myCallbackRequests()
-          .then((mine) => setRequested(new Set(mine.filter((r) => r.status !== "closed").map((r) => r.provider_id))))
-          .catch(() => {});
-      }
+      setSandbox(Boolean(limits?.enabled));
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Could not load integrations.");
     } finally {
@@ -682,7 +659,7 @@ export function Integrations({
         <h1 className="text-3xl font-semibold tracking-tight">Integrations</h1>
         <p className="max-w-2xl text-sm font-light leading-relaxed text-v-muted">
           {sandbox
-            ? "Your sandbox runs on one fixed AI stack, ready to use. Connect your own Plivo account for your numbers and campaigns. Want another provider? Request a demo and the VoicEra team will show it working with your agents."
+            ? "Your sandbox comes with a ready AI stack. Connect any provider below with your own keys, such as Google for Gemini and Gemma models, OpenAI, or Plivo for your own numbers."
             : "Connect API providers to enable speech recognition, voice synthesis, and language models."}
         </p>
       </div>
@@ -853,21 +830,7 @@ export function Integrations({
                             </div>
                           </div>
                         </div>
-                        {sandbox && !connected && !SELF_CONNECT.has(entry.providerId) ? (
-                          SANDBOX_PROVIDED.has(entry.providerId) ? (
-                            <span className="text-xs font-medium text-emerald-600">Provided by sandbox</span>
-                          ) : requested.has(entry.providerId) ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-v-muted">
-                              <Check className="size-3.5" strokeWidth={2.2} />
-                              Demo requested
-                            </span>
-                          ) : (
-                            <Button variant="ghost" size="sm" onClick={() => setCallbackFor(entry)}>
-                              <Presentation className="size-3.5" strokeWidth={1.75} />
-                              Request a demo
-                            </Button>
-                          )
-                        ) : canEdit ? (
+                        {canEdit ? (
                           <Button variant="ghost" size="sm" onClick={() => setSelected(entry)}>
                             {connected ? (
                               <>
@@ -952,35 +915,13 @@ export function Integrations({
                     <button
                       key={entry.providerId}
                       type="button"
-                      onClick={() =>
-                        sandbox && !SELF_CONNECT.has(entry.providerId)
-                          ? !SANDBOX_PROVIDED.has(entry.providerId) && !requested.has(entry.providerId) && setCallbackFor(entry)
-                          : setSelected(entry)
-                      }
-                      disabled={
-                        sandbox && !SELF_CONNECT.has(entry.providerId)
-                          ? SANDBOX_PROVIDED.has(entry.providerId) || requested.has(entry.providerId)
-                          : !canEdit
-                      }
+                      onClick={() => setSelected(entry)}
+                      disabled={!canEdit}
                       className="group flex cursor-pointer flex-col gap-2 rounded-v-md border border-v-line bg-white p-4 text-left transition-shadow hover:shadow-[0_4px_16px_rgba(11,11,12,0.08)] disabled:cursor-default disabled:hover:shadow-none"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-medium text-v-fg">{name}</span>
-                        {sandbox && !SELF_CONNECT.has(entry.providerId) ? (
-                          SANDBOX_PROVIDED.has(entry.providerId) ? (
-                            <span className="rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-emerald-600">Provided</span>
-                          ) : requested.has(entry.providerId) ? (
-                            <span className="flex items-center gap-1 rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-v-muted">
-                              <Check className="size-3.5" strokeWidth={2.2} />
-                              Requested
-                            </span>
-                          ) : (
-                            <span className="flex items-center gap-1 rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-v-accent">
-                              <Presentation className="size-3.5" strokeWidth={1.75} />
-                              Request a demo
-                            </span>
-                          )
-                        ) : canEdit ? (
+                        {canEdit ? (
                           <span className="flex items-center gap-1 rounded-full border border-v-line px-2.5 py-1 text-xs font-medium text-v-muted opacity-0 transition-opacity group-hover:opacity-100">
                             <Plus className="size-3.5" strokeWidth={1.75} />
                             Connect
@@ -1024,15 +965,6 @@ export function Integrations({
         </>
       )}
 
-      {callbackFor ? (
-        <CallbackModal
-          providerId={callbackFor.providerId}
-          providerName={callbackFor.catalog.name ?? callbackFor.providerId}
-          kind={callbackKind(callbackFor.catalog)}
-          onDone={() => setRequested((r) => new Set(r).add(callbackFor.providerId))}
-          onClose={() => setCallbackFor(null)}
-        />
-      ) : null}
 
       {selected && canEdit ? (
         <ConnectModal
