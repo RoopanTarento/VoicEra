@@ -16,6 +16,7 @@ interface ProfileMenuProps {
   role: string;
   expanded: boolean;
   onAccount: () => void;
+  onRoles: () => void;
   onMembers: () => void;
   onSignOut?: () => void;
 }
@@ -37,6 +38,7 @@ export function ProfileMenu({
   role,
   expanded,
   onAccount,
+  onRoles,
   onMembers,
   onSignOut,
 }: ProfileMenuProps) {
@@ -230,6 +232,15 @@ export function ProfileMenu({
               className="cursor-pointer rounded-v-sm px-2.5 py-2 text-left text-[13.5px] hover:bg-v-track"
             >
               Account &amp; profile
+            </button>
+            <button
+              onClick={() => {
+                onRoles();
+                setOpen(false);
+              }}
+              className="cursor-pointer rounded-v-sm px-2.5 py-2 text-left text-[13.5px] hover:bg-v-track"
+            >
+              Roles &amp; permissions
             </button>
             <button
               onClick={() => {

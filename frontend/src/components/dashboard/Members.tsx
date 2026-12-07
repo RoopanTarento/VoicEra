@@ -630,7 +630,7 @@ export function Members({ onNotify }: { onNotify: (title: string, note: string) 
               ? "Click someone's role to change it; it applies straight away."
               : "Click someone's role to change it; it applies straight away. As an Admin you can give Viewer; only the Super admin grants Admin."
             : "Only the Super admin and Admins can change roles."}{" "}
-          <Link href="/settings?tab=roles" className="font-medium text-v-accent hover:underline">
+          <Link href="/account?tab=roles" className="font-medium text-v-accent hover:underline">
             See what each role can do
           </Link>
           .

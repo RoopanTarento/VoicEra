@@ -376,7 +376,7 @@ function IntroCard({
             );
           })}
         </ol>
-        <p className="m-0 mt-5 text-[12.5px] text-v-muted">Then your sandbox limits and Settings.</p>
+        <p className="m-0 mt-5 text-[12.5px] text-v-muted">Then your sandbox limits and your account.</p>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-v-line px-7 py-4">

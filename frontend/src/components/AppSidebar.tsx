@@ -16,7 +16,6 @@ import {
   PlayCircle,
   Plug,
   ScrollText,
-  Settings,
   TrendingUp,
   User,
   Users,
@@ -175,15 +174,6 @@ export function AppSidebar() {
           onClick: () => router.push("/integrations"),
           tourId: "nav-integrations",
         },
-        {
-          // Account and Roles & permissions, as tabs.
-          key: "settings",
-          label: "Settings",
-          icon: <Settings className={iconClass} strokeWidth={1.8} />,
-          active: isRoute("/settings") || isRoute("/account") || isRoute("/roles"),
-          onClick: () => router.push("/settings"),
-          tourId: "nav-settings",
-        },
       ],
     },
   ];
@@ -243,7 +233,8 @@ export function AppSidebar() {
             orgId={session?.orgId ?? ""}
             role={me?.role ?? session?.role ?? "member"}
             expanded={expanded}
-            onAccount={() => router.push("/settings")}
+            onAccount={() => router.push("/account")}
+            onRoles={() => router.push("/account?tab=roles")}
             onMembers={() => router.push("/members")}
             onSignOut={signOut}
           />

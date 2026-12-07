@@ -1,9 +1,9 @@
-import { Bot, Gauge, Hash, Layers, Plug, Settings, Sparkles, TrendingUp } from "lucide-react";
+import { Bot, Gauge, Hash, Layers, Plug, Sparkles, TrendingUp, UserRound } from "lucide-react";
 import type { WalkthroughStep } from "./types";
 
 /** The first-login tour, in the order a team sets up: connect integrations,
  * build an agent, run a campaign, give it a number, then read the analytics,
- * with the sandbox limits and Settings last. Each step opens its own page and
+ * with the sandbox limits and your account menu last. Each step opens its own page and
  * spotlights its item in the rail (`data-tour="<id>"`). A step whose page the
  * role can't see is skipped. Finishing opens New agent. */
 const RAIL = {
@@ -117,18 +117,22 @@ export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     ...RAIL,
   },
   {
-    id: "settings",
-    page: "/settings",
-    target: "nav-settings",
+    id: "account",
+    page: "/account",
+    target: "sidebar-profile",
     chapter: "Good to know",
-    icon: Settings,
+    icon: UserRound,
     title: "Your account and your team.",
-    body: "Settings holds your profile and what each role can do. Invite people and change their roles from Members.",
-    ...RAIL,
+    body: "Open your profile menu for your account, what each role can do, and your members. Switch organisation or sign out from there too.",
+    points: ["Account & profile", "Roles & permissions", "Members & invites"],
+    cardPlacement: "above-target",
+    arrowFrom: "bottom-left",
+    targetAnchor: "top-center",
+    arrowBow: 0.22,
   },
   {
     id: "finish",
-    page: "/settings",
+    page: "/account",
     presentation: "finish",
     title: "You're ready to build.",
     body: "Start with an agent, or connect Plivo first if you want it on a real number. Replay this tour any time from Walkthrough in the rail.",
