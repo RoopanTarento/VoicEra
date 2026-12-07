@@ -119,3 +119,19 @@ def test_silero_stuck_on_loud_noise_reports_quiet_and_keeps_the_floor_across_pro
     vad.set_params(VADParams(confidence=0.3, start_secs=0.1, stop_secs=0.4, min_volume=0.5))
     assert vad.params.min_volume == guard.floor
     assert first_quiet * 0.032 >= 2.0
+
+
+def test_phone_audio_8khz_noise_is_handled_too(monkeypatch) -> None:
+    """Phone calls run at 8 kHz; the guard works the same there."""
+    clock = Clock()
+    guard = NoiseGuard(wordless_secs=2.0, clock=clock)
+    vad = NoiseGuardedSileroVADAnalyzer(guard=guard, sample_rate=8000, params=VADParams(confidence=0.7, start_secs=0.2, stop_secs=0.4, min_volume=0.6))
+    vad.set_sample_rate(8000)
+    monkeypatch.setattr(vad, "voice_confidence", lambda buffer: 0.95)
+    rng = np.random.default_rng(2)
+    chunk = (rng.uniform(-1, 1, 256) * 30000).astype(np.int16).tobytes()  # 32 ms at 8 kHz
+    states = []
+    for _ in range(150):
+        clock.now += 0.032
+        states.append(vad._run_analyzer(chunk))
+    assert VADState.SPEAKING in states and guard.trips >= 1

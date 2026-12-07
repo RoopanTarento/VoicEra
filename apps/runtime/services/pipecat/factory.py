@@ -32,6 +32,7 @@ from apps.runtime.services.language_switch.tools import configure_language_switc
 from apps.runtime.services.pipecat.config import PipelineConfig
 from apps.runtime.services.pipecat.metrics.writer import CallMetricsWriter
 from apps.runtime.services.pipecat.turn_taking import turn_stop_strategies
+from apps.runtime.services.pipecat.speech_text import SpeechTextFilter
 from apps.runtime.services.language_switch.pool import configured_languages
 from apps.runtime.services.pipecat.noise_guard import (
     NoiseGuardedSileroVADAnalyzer,
@@ -193,7 +194,8 @@ def build_pipeline_components(
     if kb_context_processor is not None:
         pipeline_processors.append(kb_context_processor)
     # Official order: … → tts → transport.output() → audiobuffer → …
-    tail: list[Any] = [llm, tts, transport.output(), audiobuffer, assistant_aggregator]
+    # SpeechTextFilter keeps stage directions and markdown out of the voice.
+    tail: list[Any] = [llm, SpeechTextFilter(), tts, transport.output(), audiobuffer, assistant_aggregator]
     pipeline_processors.extend(tail)
 
     pipeline = Pipeline(pipeline_processors)
