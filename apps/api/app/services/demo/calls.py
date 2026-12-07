@@ -104,21 +104,61 @@ def open_call(org_id: str, agent_id: str, call_id: str) -> dict[str, Any]:
     return doc
 
 
+def live_card_ids(pinned: dict[str, Any], latest: dict[str, Any], demo: dict[str, Any]) -> list[str]:
+    """The agent's cards in the newest published knowledge base.
+
+    The agent keeps its own choices: cards of its sector it left out stay out,
+    and the cards it carries from elsewhere (its flows', the chosen service)
+    stay in. Everything else follows the latest version: corrected wording,
+    withdrawn cards gone, and new cards of its sector added (when it kept the
+    sample knowledge at all)."""
+    ids = list(demo.get("card_ids") or [])
+    if latest.get("kb_version") == pinned.get("kb_version") or demo.get("sample_knowledge", True) is False:
+        return ids
+    sector_id = demo.get("sector_id")
+    then = set(builder.cards_for(pinned, sector_id))
+    left_out = then - set(ids)
+    carried = [c for c in ids if c not in then]
+    now = [c for c in builder.cards_for(latest, sector_id) if c not in left_out]
+    return now + [c for c in carried if c not in now]
+
+
 def _agent_cards(snap: dict[str, Any], demo: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    cards = {cid: snap["cards"][cid] for cid in demo.get("card_ids") or [] if cid in snap["cards"]}
+    """The agent's cards, as published now (see ``live_card_ids``); ``snap`` is
+    the version it was built from. Its own added documents are always kept."""
+    try:
+        latest = kb.current()
+        ids = live_card_ids(snap, latest, demo)
+    except Exception:  # noqa: BLE001 - the version it was built from still works
+        logger.warning("Demo knowledge base: couldn't read the latest version; using the agent's own")
+        latest, ids = snap, list(demo.get("card_ids") or [])
+    cards = {cid: latest["cards"][cid] for cid in ids if cid in latest["cards"]}
     for c in demo.get("session_cards") or []:
         cards[c["card_id"]] = c
     return cards
 
 
+def _stem(word: str) -> str:
+    """Light plural folding, so "pensions" finds a "pension" card."""
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def _words(text: str) -> set[str]:
+    return {_stem(w) for w in re.findall(r"[a-z0-9]+", text.lower())}
+
+
 def _search(cards: dict[str, dict[str, Any]], query: str) -> list[dict[str, Any]]:
-    want = {w for w in re.findall(r"[a-z0-9]+", (query or "").lower()) if len(w) > 2}
+    want = {w for w in _words(query or "") if len(w) > 2}
     if not want:
         return []
     scored = []
     for c in cards.values():
-        title = set(re.findall(r"[a-z0-9]+", c["title"].lower()))
-        body = set(re.findall(r"[a-z0-9]+", f"{c.get('who_its_for', '')} {c['answer']}".lower()))
+        title = _words(c["title"])
+        body = _words(f"{c.get('who_its_for', '')} {c['answer']}")
         score = 3 * len(want & title) + len(want & body)
         if score:
             scored.append((score, c["card_id"]))
