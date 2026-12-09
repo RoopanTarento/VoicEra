@@ -25,7 +25,6 @@ import {
 } from "lucide-react";
 import { FirstAgentWelcome } from "@/components/dashboard/FirstAgentWelcome";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { Dialog, DialogHeader } from "@/components/ui/Dialog";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
@@ -356,6 +355,11 @@ function AgentCard({
           </span>
         </button>
         <div className="flex shrink-0 items-center gap-1.5">
+          {access.canWrite ? (
+            <IconButton aria-label="Edit agent" onClick={onOpenEdit}>
+              <Pencil className="size-4" strokeWidth={1.9} />
+            </IconButton>
+          ) : null}
           <AgentCardMenu
             busy={busy}
             actions={cardMenuActions(
@@ -390,8 +394,8 @@ function AgentCard({
 
      
 
-      {showTestButton || showSharedPhoneButton || access.canWrite ? (
-        <div className="flex items-center gap-2 border-t border-v-hairline pt-3.5">
+      {showTestButton || showSharedPhoneButton ? (
+        <div className={`grid gap-2 border-t border-v-hairline pt-3.5 ${showTestButton && showSharedPhoneButton ? "grid-cols-[1.3fr_1fr]" : "grid-cols-1"}`}>
           {!showTestButton ? null : isTelephony ? (
             <Button
               variant="outline"
@@ -399,30 +403,32 @@ function AgentCard({
               onClick={onTestCall}
               disabled={!canTestCall}
               title={testCallReason}
-              className="h-[42px] flex-1 justify-center"
+              className="h-[42px] min-w-0 justify-center gap-1.5! px-2! whitespace-nowrap"
             >
-              <Phone className="size-3.5" strokeWidth={1.9} />
-              Test Call
+              <Phone className="size-3.5 shrink-0" strokeWidth={1.9} />
+              {sharedNumber && !raw?.linked_phone_number ? "Call me" : "Test Call"}
             </Button>
           ) : (
-            <Button variant="outline" size="sm" onClick={onTestBrowser} className="h-[42px] flex-1 justify-center">
-              <Laptop className="size-3.5" strokeWidth={1.9} />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onTestBrowser}
+              className="h-[42px] min-w-0 justify-center gap-1.5! px-2! whitespace-nowrap"
+            >
+              <Laptop className="size-3.5 shrink-0" strokeWidth={1.9} />
               Test on Browser
             </Button>
           )}
           {showSharedPhoneButton ? (
-            <Tooltip text="Test by phone">
-              <IconButton aria-label="Test by phone" onClick={onTestCall} className="size-[42px]">
-                <Phone className="size-4" strokeWidth={1.9} />
-              </IconButton>
-            </Tooltip>
-          ) : null}
-          {access.canWrite ? (
-            <Tooltip text="Edit" className="ml-auto">
-              <IconButton aria-label="Edit agent" onClick={onOpenEdit} className="size-[42px]">
-                <Pencil className="size-4" strokeWidth={1.9} />
-              </IconButton>
-            </Tooltip>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onTestCall}
+              className="h-[42px] min-w-0 justify-center gap-1.5! px-2! whitespace-nowrap"
+            >
+              <Phone className="size-3.5 shrink-0" strokeWidth={1.9} />
+              Call me
+            </Button>
           ) : null}
         </div>
       ) : null}
