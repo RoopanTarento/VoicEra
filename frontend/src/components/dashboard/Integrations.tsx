@@ -25,6 +25,8 @@ import { Dialog, DialogHeader } from "@/components/ui/Dialog";
 import { usePermissions } from "@/components/PermissionsProvider";
 import { FIXED_STACK } from "@/components/try/FixedStack";
 import { getSandboxLimits } from "@/lib/api/sandbox";
+import { SandboxTelephony } from "@/components/dashboard/SandboxTelephony";
+import { useSharedPhone } from "@/lib/shared-phone";
 import {
   deleteProviderAuth,
   getAuthCatalog,
@@ -519,6 +521,7 @@ export function Integrations({
   // sandbox"; every provider can still be connected with your own keys.
   const [sandbox, setSandbox] = useState(false);
   const [lent, setLent] = useState<string[]>([]);
+  const { phone: sharedPhone } = useSharedPhone();
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -699,6 +702,8 @@ export function Integrations({
           </div>
         </section>
       ) : null}
+
+      {sandbox ? <SandboxTelephony phone={sharedPhone} /> : null}
 
       {loadError ? (
         <div className="rounded-v-md border border-v-danger-line bg-v-danger-pale px-4 py-3 text-sm text-v-danger">
