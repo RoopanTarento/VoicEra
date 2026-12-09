@@ -415,10 +415,16 @@ export function voiceFieldFromSettings(
 
 /** First authenticated provider id (A–Z by display name), if any — used to
  * auto-pick a usable default. Never falls back to an unconfigured provider. */
+/** The platform's own stack, picked first for a new agent when the workspace
+ * has it (connected or lent): Indic Nemotron listens, Gemma (the team's
+ * OpenAI-compatible server) thinks, Maya2 speaks. */
+export const PREFERRED_PROVIDERS = ["indic_nemotron", "openai_compatible", "maya2_native"] as const;
+
 export function pickFirstProvider(list: ProviderList): string {
-  const authenticated = Object.values(list)
-    .filter((p) => p.authenticated === true)
-    .sort((a, b) => (a.name || a.provider).localeCompare(b.name || b.provider));
+  const authenticated = Object.values(list).filter((p) => p.authenticated === true);
+  const preferred = PREFERRED_PROVIDERS.find((id) => authenticated.some((p) => p.provider === id));
+  if (preferred) return preferred;
+  authenticated.sort((a, b) => (a.name || a.provider).localeCompare(b.name || b.provider));
   return authenticated[0]?.provider ?? "";
 }
 

@@ -3,7 +3,7 @@ import { AudioLines, Brain, ChevronRight, Ear } from "lucide-react";
 /** The one stack every sandbox agent runs on. */
 export const FIXED_STACK = [
   { role: "Listens", kind: "ASR", name: "AI4Bharat Nemotron", providerId: "indic_nemotron", icon: Ear },
-  { role: "Thinks", kind: "LLM", name: "OpenAI GPT-4.1", providerId: "openai", icon: Brain },
+  { role: "Thinks", kind: "LLM", name: "Gemma 4", providerId: "openai_compatible", icon: Brain },
   { role: "Speaks", kind: "TTS", name: "Maya2", providerId: "maya2_native", icon: AudioLines },
 ] as const;
 

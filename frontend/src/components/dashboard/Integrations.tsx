@@ -647,12 +647,12 @@ export function Integrations({
     }
   }
 
-  // The fixed stack, plus any other model the platform lends every workspace:
-  // today your team's own Gemma server (OpenAI-compatible), next to OpenAI.
+  // The fixed stack (Gemma thinks, on your team's own OpenAI-compatible
+  // server), plus OpenAI when the platform lends it too.
   const provided = [
     ...FIXED_STACK.map((s) => ({ key: s.providerId, kind: s.kind, name: s.name, role: s.role })),
-    ...(lent.includes("openai_compatible")
-      ? [{ key: "openai_compatible", kind: "LLM", name: "Gemma (OpenAI-compatible)", role: "Thinks · pick it per agent" }]
+    ...(lent.includes("openai")
+      ? [{ key: "openai", kind: "LLM", name: "OpenAI GPT-4.1", role: "Thinks · pick it per agent" }]
       : []),
   ];
 
