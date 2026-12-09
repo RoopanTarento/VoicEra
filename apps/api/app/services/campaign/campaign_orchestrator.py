@@ -13,6 +13,7 @@ import redis.asyncio as aioredis
 from app.config import settings
 from app.constants.campaign import CAMPAIGN_EVENTS_CHANNEL
 from app.services.campaign import campaign_repository as repo
+from app.services.campaign import sandbox_campaigns
 from app.services.campaign.campaign_event_protocol import (
     BatchCompletedEvent,
     BatchFailedEvent,
@@ -179,6 +180,7 @@ class CampaignOrchestrator:
             )
             if is_open and stats:
                 await asyncio.to_thread(repo.update_campaign, campaign_id, state="paused")
+                await sandbox_campaigns.stopped(await asyncio.to_thread(repo.get_campaign_by_id, campaign_id))
                 await self.publisher.publish_circuit_breaker_tripped(
                     campaign_id=campaign_id,
                     failure_rate=stats["failure_rate"],
@@ -234,6 +236,12 @@ class CampaignOrchestrator:
             await asyncio.sleep(self.completion_check_interval)
 
     async def _check_stale_campaigns(self) -> None:
+        # Campaigns the sandbox paused for today's minutes pick up again once
+        # the sandbox day resets (resume_after).
+        try:
+            await sandbox_campaigns.resume_due_campaigns()
+        except Exception as exc:
+            logger.error("Sandbox auto-resume failed: %s", exc)
         campaigns = await asyncio.to_thread(
             repo.get_campaigns_by_status, ["running"]
         )
@@ -291,6 +299,7 @@ class CampaignOrchestrator:
             state="completed",
             completed_at=datetime.now(timezone.utc).isoformat(),
         )
+        await sandbox_campaigns.stopped(campaign)
         duration = None
         started = campaign.get("started_at")
         if started:

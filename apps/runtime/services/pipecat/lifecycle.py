@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from loguru import logger
+from pipecat.frames.frames import TTSSpeakFrame
 from pipecat.pipeline.worker import PipelineWorker
 from pipecat.workers.runner import WorkerRunner
 
@@ -30,6 +31,9 @@ class SessionContext:
     metrics_writer: CallMetricsWriter | None = None
     # End the call after this many seconds (behaviour.call_timeout_seconds); None = no limit.
     max_call_seconds: float | None = None
+    # Shared-number sandbox calls: said this many seconds before the limit.
+    closing_warning_seconds: float | None = None
+    closing_message: str | None = None
 
 
 async def finalize_call(org_id: str, call_id: str) -> None:
@@ -52,6 +56,21 @@ async def finalize_call(org_id: str, call_id: str) -> None:
         )
 
 
+def closing_line_at(ctx: SessionContext) -> float | None:
+    """Seconds into the call at which to say the closing line, or None."""
+    if not (ctx.max_call_seconds and ctx.closing_warning_seconds and ctx.closing_message):
+        return None
+    at = ctx.max_call_seconds - ctx.closing_warning_seconds
+    return at if at > 0 else None
+
+
+async def say_after(worker: Any, seconds: float, text: str) -> None:
+    """Say ``text`` ``seconds`` into the call (cancel this task when the call ends first)."""
+    await asyncio.sleep(seconds)
+    logger.info("Call nearing its limit; saying the closing line")
+    await worker.queue_frame(TTSSpeakFrame(text))
+
+
 async def run_with_lifecycle(worker: PipelineWorker, ctx: SessionContext) -> None:
     runner = WorkerRunner(handle_sigint=False)
     logger.info(
@@ -66,13 +85,20 @@ async def run_with_lifecycle(worker: PipelineWorker, ctx: SessionContext) -> Non
         if ctx.max_call_seconds
         else None
     )
+    warn_at = closing_line_at(ctx)
+    closing = (
+        asyncio.create_task(say_after(worker, warn_at, ctx.closing_message or ""))
+        if warn_at is not None
+        else None
+    )
     try:
         await runner.run()
     finally:
-        if guard is not None:
-            guard.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await guard
+        for task in (closing, guard):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await task
         if ctx.transcript_writer:
             await ctx.transcript_writer.flush()
         if ctx.metrics_writer:

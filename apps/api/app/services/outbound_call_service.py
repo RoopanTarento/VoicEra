@@ -8,7 +8,14 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.services import agent_service, call_log_service, phone_number_service, sandbox_limits
+from app.services import (
+    agent_service,
+    auth_service,
+    call_log_service,
+    phone_number_service,
+    sandbox_limits,
+    shared_telephony,
+)
 from app.services.agent_service import AgentNotFoundError
 from app.services.agent_telephony_service import (
     AgentTelephonyError,
@@ -115,6 +122,36 @@ def _resolve_from_number(
         status_code=422,
     )
 
+def _has_own_telephony(org_id: str, agent: dict[str, Any]) -> bool:
+    """The agent is a telephony agent on a provider the organisation connected."""
+    if str(agent.get("agent_category") or "") != "telephony":
+        return False
+    provider = str((agent.get("telephony") or {}).get("provider") or "").strip().lower()
+    if not provider:
+        return False
+    stored = auth_service.get_provider_auth(org_id, provider, mask_secrets=False) or {}
+    return bool(stored.get("auth"))
+
+
+def uses_shared_number(org_id: str, agent: dict[str, Any]) -> bool:
+    """Whether a phone call with this agent goes out on the sandbox's shared
+    number: shared telephony is on and the organisation hasn't connected
+    telephony of its own for the agent. Any agent can be called this way."""
+    from app.services.try_agent import PREVIEW_ORG_ID
+
+    if org_id == PREVIEW_ORG_ID or not shared_telephony.enabled():
+        return False
+    return not _has_own_telephony(org_id, agent)
+
+
+def uses_shared_number_for(org_id: str, agent_id: str) -> bool:
+    try:
+        agent = agent_service.get_agent(org_id, agent_id)
+    except AgentNotFoundError:
+        return False
+    return uses_shared_number(org_id, agent)
+
+
 def _mark_call_failed(call_id: str | None, message: str) -> None:
     if not call_id:
         return
@@ -133,6 +170,8 @@ async def initiate_outbound_call(
     custom_variables: dict[str, Any] | None = None,
     contact_id: str | None = None,
     enforce_concurrency: bool = True,
+    shared_campaign_id: str | None = None,
+    require_shared: bool = False,
 ) -> dict[str, Any]:
     """Validate agent and place an outbound call.
 
@@ -148,21 +187,76 @@ async def initiate_outbound_call(
     when the call came from the VoicEra Secure vault), and custom variables
     are scrubbed of phone numbers before they are stored or handed to the
     voice runtime.
+
+    In the sandbox, an organisation without telephony of its own calls on the
+    shared number (see :mod:`app.services.shared_telephony`): any agent, the
+    shared caller ID, and the shared-number admission checks instead of the
+    organisation's concurrency check. ``shared_campaign_id`` books the call
+    against that campaign's lines; ``require_shared`` refuses any other route.
+    Shared-number refusals raise ``shared_telephony.SandboxCallRefused``.
     """
     try:
         agent = agent_service.get_agent(org_id, agent_id)
     except AgentNotFoundError as exc:
         raise OutboundCallError(str(exc), status_code=404) from exc
 
-    provider = _require_telephony_agent(agent)
+    shared = uses_shared_number(org_id, agent)
+    if require_shared and not shared:
+        raise OutboundCallError(
+            "Shared-number calls aren't available for this workspace.", status_code=422
+        )
+    if not shared:
+        return await _place_call(
+            org_id, agent_id, agent, to_number,
+            from_number=from_number, custom_variables=custom_variables,
+            contact_id=contact_id, enforce_concurrency=enforce_concurrency,
+        )
+
+    admission = await shared_telephony.admit(org_id, to_number, campaign_id=shared_campaign_id)
     try:
-        sandbox_limits.check_call_start(org_id, concurrency=enforce_concurrency, phone=True)
-    except sandbox_limits.SandboxLimitError as exc:
-        raise OutboundCallError(str(exc), status_code=exc.status_code) from exc
+        result = await _place_call(
+            org_id, agent_id, agent, admission.phone,
+            from_number=None, custom_variables=custom_variables,
+            contact_id=contact_id, enforce_concurrency=False, shared=True,
+        )
+    except BaseException:
+        await shared_telephony.undo(admission)
+        raise
+    if result.get("call_id"):
+        # From here the call holds its lines until it ends (release_call).
+        await shared_telephony.bind(admission, str(result["call_id"]))
+    else:
+        await shared_telephony.undo(admission)
+    return result
+
+
+async def _place_call(
+    org_id: str,
+    agent_id: str,
+    agent: dict[str, Any],
+    to_number: str,
+    *,
+    from_number: str | None,
+    custom_variables: dict[str, Any] | None,
+    contact_id: str | None,
+    enforce_concurrency: bool,
+    shared: bool = False,
+) -> dict[str, Any]:
+    if shared:
+        provider = shared_telephony.provider()
+    else:
+        provider = _require_telephony_agent(agent)
+        try:
+            sandbox_limits.check_call_start(org_id, concurrency=enforce_concurrency, phone=True)
+        except sandbox_limits.SandboxLimitError as exc:
+            raise OutboundCallError(str(exc), status_code=exc.status_code) from exc
     normalized_to = _normalize_phone(to_number, field="to_number")
-    normalized_from = _resolve_from_number(
-        org_id, agent_id, agent, from_number, provider=provider
-    )
+    if shared:
+        normalized_from = _normalize_phone(shared_telephony.caller_id(), field="from_number")
+    else:
+        normalized_from = _resolve_from_number(
+            org_id, agent_id, agent, from_number, provider=provider
+        )
     masked_to = mask_phone(normalized_to)
     variables = scrub_mapping(custom_variables)
     defer_log = defers_call_log_to_stream(provider)
@@ -194,12 +288,17 @@ async def initiate_outbound_call(
             "transcript_url": None,
             "error_message": None,
         }
+        if shared:
+            call_doc["platform_telephony"] = True
         call_log_service.create_call_log(call_doc)
 
     answer_url, hangup_url = build_answer_urls(org_id, agent_id, call_id=call_id)
 
     try:
-        credentials = dict(get_provider_dial_credentials(org_id, provider))
+        credentials = dict(
+            shared_telephony.dial_credentials() if shared
+            else get_provider_dial_credentials(org_id, provider)
+        )
     except AgentTelephonyError as exc:
         _mark_call_failed(call_id, exc.message)
         raise OutboundCallError(exc.message, status_code=exc.status_code) from exc
@@ -218,6 +317,7 @@ async def initiate_outbound_call(
             to_number=normalized_to,
             answer_url=answer_url,
             hangup_url=hangup_url,
+            dial_limits=shared_telephony.dial_limits() if shared else None,
             **credentials,
         )
     except ValueError as exc:

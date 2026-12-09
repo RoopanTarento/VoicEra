@@ -268,6 +268,9 @@ ROUTE_POLICY: dict[tuple[str, str], str] = {
     ("POST", f"{_P}/integrations/callback-requests"): AUTHENTICATED,
     ("GET", f"{_P}/integrations/callback-requests/mine"): AUTHENTICATED,
     ("GET", f"{_P}/sandbox/limits"): AUTHENTICATED,
+    # shared-number phone calls ("Call me"; the runtime's fallback when an agent fails)
+    ("POST", f"{_P}/sandbox/calls/test"): "calls:phone",
+    ("POST", f"{_P}/sandbox/calls/{{call_id}}/fallback"): "calls:update",
     ("POST", f"{_P}/users/login-code"): PUBLIC,
     ("POST", f"{_P}/users/login-code/verify"): PUBLIC,
     ("GET", f"{_P}/members/{{org_id}}"): "members:read",
@@ -345,6 +348,7 @@ ROUTE_POLICY: dict[tuple[str, str], str] = {
     ("GET", f"{_P}/campaign/insights"): "analytics:read",
     ("POST", f"{_P}/campaign/{{campaign_id}}/duplicate"): "campaigns:write",
     ("GET", f"{_P}/campaign/{{campaign_id}}"): "campaigns:read",
+    ("GET", f"{_P}/campaign/{{campaign_id}}/rows"): "campaigns:read",
     ("PATCH", f"{_P}/campaign/{{campaign_id}}"): "campaigns:write",
     ("DELETE", f"{_P}/campaign/{{campaign_id}}"): "campaigns:write",
     ("POST", f"{_P}/campaign/{{campaign_id}}/start"): "campaigns:run",

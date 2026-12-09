@@ -269,6 +269,25 @@ class BackendClient:
             )
         return response.json()
 
+    async def platform_call_fallback(self, call_id: str, org_id: str) -> dict[str, Any]:
+        """Ask the API to apologise and hang up a shared-number call whose agent
+        failed (the API holds the shared account's credentials, not the runtime).
+        Waits while the apology plays, so the stream stays open meanwhile."""
+        url = f"{self._base()}/sandbox/calls/{call_id}/fallback"
+        headers = await self._auth_headers(org_id)
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(url, headers=headers)
+        if response.status_code == 401:
+            await self.get_bot_token(org_id, force=True)
+            headers = await self._auth_headers(org_id)
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(url, headers=headers)
+        if response.status_code >= 400:
+            raise BackendError(
+                f"POST fallback failed ({response.status_code}): {response.text}"
+            )
+        return response.json()
+
     async def upsert_call_metrics(
         self,
         call_id: str,

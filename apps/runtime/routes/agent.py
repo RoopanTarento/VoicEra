@@ -11,6 +11,7 @@ from loguru import logger
 from apps.runtime.services.agent_routing import (
     AgentRoutingError,
     agent_category,
+    platform_call_provider,
     telephony_provider,
 )
 from apps.runtime.services.backend import BackendError, backend_client
@@ -21,6 +22,31 @@ from apps.telephony.providers.go2market.stream_protocol import resolve_stream_si
 from apps.telephony.stream_session import recv_media_stream_start
 
 router = APIRouter()
+
+
+async def _prefetch_call_log(call_id: str, org_id: str) -> dict[str, Any] | None:
+    try:
+        return await backend_client.get_call(call_id, org_id)
+    except BackendError:
+        return None  # the browser path below retries and logs
+
+
+def _platform_log(call_log: dict[str, Any] | None, agent_id: str) -> dict[str, Any] | None:
+    """The call log if it is a live shared-number call for this agent."""
+    if (
+        platform_call_provider(call_log)
+        and str((call_log or {}).get("agent_id") or "") == agent_id
+        and not (call_log or {}).get("end_time_utc")
+    ):
+        return call_log
+    return None
+
+
+async def _platform_fallback(call_id: str, org_id: str) -> None:
+    try:
+        await backend_client.platform_call_fallback(call_id, org_id)
+    except Exception as exc:
+        logger.warning("Shared-number fallback failed call_id={}: {}", call_id, exc)
 
 
 @router.websocket("/agent/{org_id}/{agent_id}")
@@ -48,11 +74,20 @@ async def agent_websocket(websocket: WebSocket, org_id: str, agent_id: str) -> N
             (agent.get("telephony") or {}).get("provider"),
         )
 
-        if category == "websocket":
+        # A browser agent called on the sandbox's shared number runs as a
+        # phone call; its call log says so.
+        prefetched = (
+            await _prefetch_call_log(call_id, org_id)
+            if category == "websocket" and call_id
+            else None
+        )
+        platform_log = _platform_log(prefetched, agent_id)
+
+        if category == "websocket" and platform_log is None:
             call_log: dict[str, Any] | None = None
             if call_id:
                 try:
-                    call_log = await backend_client.get_call(call_id, org_id)
+                    call_log = prefetched or await backend_client.get_call(call_id, org_id)
                     if str(call_log.get("call_type") or "") != "web":
                         logger.warning(
                             "Ignoring call_id={} — expected call_type=web, got {}",
@@ -110,7 +145,7 @@ async def agent_websocket(websocket: WebSocket, org_id: str, agent_id: str) -> N
             )
             return
 
-        provider = telephony_provider(agent)
+        provider = platform_call_provider(platform_log) or telephony_provider(agent)
 
         try:
             data = await recv_media_stream_start(websocket)
@@ -191,8 +226,8 @@ async def agent_websocket(websocket: WebSocket, org_id: str, agent_id: str) -> N
                     exc,
                 )
 
-        call_log: dict[str, Any] | None = None
-        if call_id:
+        call_log: dict[str, Any] | None = platform_log
+        if call_id and call_log is None:
             try:
                 call_log = await backend_client.get_call(call_id, org_id)
                 logger.info(
@@ -210,17 +245,28 @@ async def agent_websocket(websocket: WebSocket, org_id: str, agent_id: str) -> N
                 )
 
         custom_variables = resolve_custom_variables(agent, call_log)
+        platform_call = bool((call_log or {}).get("platform_telephony"))
 
-        await run_telephony_bot(
-            websocket,
-            org_id=org_id,
-            provider=provider,
-            stream_sid=str(stream_sid),
-            call_sid=str(call_sid),
-            call_id=call_id,
-            agent=agent,
-            custom_variables=custom_variables,
-        )
+        try:
+            await run_telephony_bot(
+                websocket,
+                org_id=org_id,
+                provider=provider,
+                stream_sid=str(stream_sid),
+                call_sid=str(call_sid),
+                call_id=call_id,
+                agent=agent,
+                custom_variables=custom_variables,
+                platform_call=platform_call,
+            )
+        except WebSocketDisconnect:
+            raise
+        except Exception:
+            # On the shared number the caller would otherwise sit in silence
+            # until the call limit: the API has the carrier apologise and hang up.
+            if platform_call and call_id:
+                await _platform_fallback(call_id, org_id)
+            raise
     except AgentRoutingError as exc:
         logger.warning("Agent routing error agent_id={}: {}", agent_id, exc)
         try:

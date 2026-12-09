@@ -28,3 +28,14 @@ def telephony_provider(agent: dict[str, Any]) -> str:
     if not provider:
         raise AgentRoutingError("Agent has no telephony provider configured")
     return provider
+
+
+def platform_call_provider(call_log: dict[str, Any] | None) -> str | None:
+    """The provider of a sandbox call on the shared number, else None.
+
+    Any agent (browser or phone) can be called on the shared number; its call
+    log, not the agent, says which carrier the call is on.
+    """
+    if not call_log or not call_log.get("platform_telephony"):
+        return None
+    return str(call_log.get("telephony_provider") or "").strip().lower() or None

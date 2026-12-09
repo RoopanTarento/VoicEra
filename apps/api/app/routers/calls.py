@@ -28,7 +28,7 @@ from app.models.schemas import (
     WebCallRegisterResponse,
 )
 from app import rbac
-from app.services import call_analysis, member_service, org_service
+from app.services import call_analysis, member_service, org_service, shared_telephony
 from app.services.call_log_service import (
     CallLogListFilters,
     CallLogNotFoundError,
@@ -77,6 +77,18 @@ def _raise_outbound_error(exc: OutboundCallError) -> None:
         status_code=exc.status_code,
         detail=exc.message,
     ) from exc
+
+
+def _raise_shared_refusal(exc: shared_telephony.SandboxCallRefused) -> None:
+    """Shared-number refusals are 409 with ``{code, message}`` for the UI."""
+    raise HTTPException(status_code=exc.status_code, detail=exc.detail()) from exc
+
+
+async def _release_if_ended(patch: dict[str, Any], doc: dict[str, Any]) -> None:
+    """A shared-number call gives back its lines and phone lock when it ends.
+    Idempotent, so the runtime's finalize and the hangup webhook can both call it."""
+    if patch.get("end_time_utc") and (doc or {}).get("call_id"):
+        await shared_telephony.release_call(str(doc["call_id"]))
 
 
 def _raise_inbound_error(exc: InboundCallError) -> None:
@@ -165,6 +177,8 @@ async def create_outbound_call(
             custom_variables=body.custom_variables,
             contact_id=contact_id,
         )
+    except shared_telephony.SandboxCallRefused as exc:
+        _raise_shared_refusal(exc)
     except OutboundCallError as exc:
         _raise_outbound_error(exc)
 
@@ -270,6 +284,7 @@ async def patch_call_by_provider_sid(
         doc = patch_call_log_by_provider_sid(org_id, provider_call_sid, patch)
     except CallLogNotFoundError as exc:
         _raise_call_not_found(exc)
+    await _release_if_ended(patch, doc)
     return mask_one(transform_call_log_urls(doc, api_prefix=settings.API_V1_PREFIX), org_id=org_id)
 
 
@@ -291,6 +306,7 @@ async def patch_call(
         doc = patch_call_log(org_id, call_id, patch)
     except CallLogNotFoundError as exc:
         _raise_call_not_found(exc)
+    await _release_if_ended(patch, doc)
     if "transcript_url" in patch or "call_response" in patch:
         await call_analysis.after_call_update(org_id, doc)
     return mask_one(transform_call_log_urls(doc, api_prefix=settings.API_V1_PREFIX), org_id=org_id)
