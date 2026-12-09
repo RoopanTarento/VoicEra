@@ -252,6 +252,12 @@ export interface CallLogItem {
   analysis?: CallAnalysis | null;
   /** "synthetic_mock" for made-up test transcripts from the mock provider. */
   transcript_source?: string | null;
+  /** When the callee picked up (phone calls). Status stays "ringing" until the call ends. */
+  answered_at_utc?: string | null;
+  /** Why the call ended, when known (e.g. "LINES_BUSY" when the carrier refused it). */
+  end_reason?: string | null;
+  /** Placed on the sandbox's shared number (VoicEra's own telephony account). */
+  platform_telephony?: boolean;
 }
 
 export type CallOutcome =
@@ -396,6 +402,13 @@ export interface CampaignApiResponse {
   updated_at?: string | null;
   started_at?: string | null;
   completed_at?: string | null;
+  /** "sandbox_daily_limit" when the sandbox paused it for today's phone time, "user" when paused by hand. */
+  paused_reason?: string | null;
+  paused_message?: string | null;
+  /** When a campaign the sandbox paused for today's phone time resumes by itself. */
+  resume_after?: string | null;
+  /** Runs on the sandbox's shared number. */
+  platform_telephony?: boolean;
 }
 
 export interface CampaignCsvUploadResponse {
@@ -472,6 +485,9 @@ export interface CampaignRunItem {
   recording_url?: string | null;
   provider_recording_url?: string | null;
   transcript_url?: string | null;
+  answered_at_utc?: string | null;
+  end_time_utc?: string | null;
+  end_reason?: string | null;
   [key: string]: unknown;
 }
 

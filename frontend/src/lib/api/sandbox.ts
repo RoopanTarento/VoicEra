@@ -25,3 +25,14 @@ export interface SandboxLimits {
 export function getSandboxLimits(): Promise<SandboxLimits> {
   return apiFetch<SandboxLimits>("/sandbox/limits");
 }
+
+/** "Call me": the agent calls ``to_number`` from the sandbox's shared number
+ * (POST /sandbox/calls/test). Follow the call with GET /calls/{call_id}.
+ * Refusals are 409 with ``ApiError.code`` NUMBER_NOT_ALLOWED, ALREADY_CALLING,
+ * DAILY_LIMIT or LINES_BUSY; a refused call uses no phone time. */
+export function startSandboxTestCall(agentId: string, toNumber: string): Promise<{ call_id: string }> {
+  return apiFetch<{ call_id: string }>("/sandbox/calls/test", {
+    method: "POST",
+    body: JSON.stringify({ agent_id: agentId, to_number: toNumber }),
+  });
+}
