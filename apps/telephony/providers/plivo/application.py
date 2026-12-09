@@ -138,10 +138,14 @@ async def initiate_call(
     answer_method: str = "POST",
     hangup_url: Optional[str] = None,
     hangup_method: str = "POST",
+    time_limit: Optional[int] = None,
+    ring_timeout: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Start an outbound call via ``POST .../Account/{auth}/Call/``.
 
     Payload includes answer URL/method and optional hangup URL/method.
+    ``time_limit`` and ``ring_timeout`` (seconds) are enforced by Plivo itself,
+    so a call ends on time even if our runtime has stopped.
     """
     url = client.account_url("Call/")
     payload: Dict[str, Any] = {
@@ -153,6 +157,10 @@ async def initiate_call(
     if hangup_url:
         payload["hangup_url"] = hangup_url
         payload["hangup_method"] = hangup_method
+    if time_limit:
+        payload["time_limit"] = int(time_limit)
+    if ring_timeout:
+        payload["ring_timeout"] = int(ring_timeout)
 
     data, err = await request_json(
         "POST",
@@ -184,3 +192,32 @@ async def initiate_call(
         provider_call_sid=str(call_uuid) if call_uuid is not None else None,
         raw=body,
     )
+
+
+async def speak_on_call(
+    client: "PlivoClient", call_uuid: str, text: str
+) -> bool:
+    """Play ``text`` on a live call with Plivo's own TTS (Speak API)."""
+    url = client.account_url(f"Call/{call_uuid}/Speak/")
+    _, err = await request_json(
+        "POST",
+        url,
+        headers=client.auth_headers(include_content_type=True),
+        auth=client.auth_tuple(),
+        json={"text": text, "voice": "WOMAN", "language": "en-US"},
+        provider_label=client.PROVIDER_LABEL,
+    )
+    return err is None
+
+
+async def hangup_call(client: "PlivoClient", call_uuid: str) -> bool:
+    """Hang up a live call."""
+    url = client.account_url(f"Call/{call_uuid}/")
+    _, err = await request_json(
+        "DELETE",
+        url,
+        headers=client.auth_headers(),
+        auth=client.auth_tuple(),
+        provider_label=client.PROVIDER_LABEL,
+    )
+    return err is None

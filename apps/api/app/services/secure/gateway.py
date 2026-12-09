@@ -17,9 +17,13 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from app.services import agent_service, call_log_service
+from app.services import agent_service, call_log_service, shared_telephony
 from app.services.agent_service import AgentNotFoundError
-from app.services.outbound_call_service import OutboundCallError, initiate_outbound_call
+from app.services.outbound_call_service import (
+    OutboundCallError,
+    initiate_outbound_call,
+    uses_shared_number,
+)
 from app.services.secure import security_audit
 from app.services.secure import vault_repository as vault
 from app.services.secure.resolution import ResolutionDenied, resolve_contact
@@ -45,6 +49,8 @@ def _agent_provider(org_id: str, agent_id: str) -> str:
         agent = agent_service.get_agent(org_id, agent_id)
     except AgentNotFoundError as exc:
         raise GatewayError(str(exc), status_code=404) from exc
+    if uses_shared_number(org_id, agent):
+        return shared_telephony.provider()
     return str((agent.get("telephony") or {}).get("provider") or "").strip().lower()
 
 
@@ -57,8 +63,12 @@ async def dial_contact(
     custom_variables: dict[str, Any] | None = None,
     initiated_by: str,
     enforce_concurrency: bool = True,
+    shared_campaign_id: str | None = None,
 ) -> dict[str, Any]:
-    """Resolve ``contact_id`` for this one dial and place the call."""
+    """Resolve ``contact_id`` for this one dial and place the call.
+
+    ``shared_campaign_id``: a sandbox campaign on the shared number books the
+    call against its lines (shared-number refusals propagate unchanged)."""
     provider = _agent_provider(org_id, agent_id)
     try:
         contact = vault.get_contact(org_id, contact_id)
@@ -108,6 +118,7 @@ async def dial_contact(
             custom_variables=scrub_mapping(variables),
             contact_id=contact_id,
             enforce_concurrency=enforce_concurrency,
+            shared_campaign_id=shared_campaign_id,
         )
     except OutboundCallError as exc:
         security_audit.record(

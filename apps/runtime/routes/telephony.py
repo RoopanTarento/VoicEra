@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+from typing import Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
@@ -14,6 +15,7 @@ from apps.runtime.constants import telephony_sample_rate, voice_server_ws_base
 from apps.runtime.services.agent_routing import (
     AgentRoutingError,
     agent_category,
+    platform_call_provider,
     telephony_provider,
 )
 from apps.runtime.services.backend import BackendError, backend_client
@@ -21,6 +23,7 @@ from apps.runtime.services.demo.tools import keeps_no_recordings
 from apps.telephony import (
     build_answer_stream_xml,
     decode_webhook_body,
+    hangup_end_reason,
     is_hangup_event,
     map_hangup_call_response,
     merge_webhook_payload,
@@ -70,6 +73,50 @@ def _websocket_url_for_agent(
     return base
 
 
+async def _answer_provider(
+    agent: dict[str, Any],
+    agent_id: str,
+    org_id: str,
+    call_id: str | None,
+) -> tuple[str, bool]:
+    """``(provider, shared-number call)`` for an answered call.
+
+    A telephony agent answers on its own provider. Any other agent is only
+    answered on a sandbox shared-number call placed for it.
+    """
+    if agent_category(agent) == "telephony":
+        if not call_id:
+            return telephony_provider(agent), False
+        try:
+            call_log = await backend_client.get_call(call_id, org_id)
+        except BackendError as exc:
+            logger.warning("Answer call lookup failed call_id={}: {}", call_id, exc)
+            call_log = None
+        provider = platform_call_provider(call_log)
+        if provider:
+            return provider, True
+        return telephony_provider(agent), False
+    call_log = await backend_client.get_call(call_id, org_id) if call_id else None
+    provider = platform_call_provider(call_log)
+    if provider and str((call_log or {}).get("agent_id")) == agent_id:
+        return provider, True
+    raise AgentRoutingError("Agent is not a telephony agent")
+
+
+async def _mark_answered(org_id: str, call_id: str) -> None:
+    """Stamp when a shared-number call was picked up: the carrier requests the
+    answer URL only once the callee answers, and phone minutes are billed
+    from here. Never fails the answer."""
+    try:
+        await backend_client.update_call(
+            call_id,
+            org_id,
+            {"answered_at_utc": datetime.now(timezone.utc).isoformat()},
+        )
+    except Exception as exc:
+        logger.warning("answered_at update failed call_id={}: {}", call_id, exc)
+
+
 @router.api_route("/answer", methods=["GET", "POST"])
 async def telephony_answer(request: Request) -> Response:
     """Telephony answer webhook — return Stream XML pointing at our WebSocket."""
@@ -107,6 +154,11 @@ async def telephony_answer(request: Request) -> Response:
         )
         if call_response:
             patch["call_response"] = call_response
+        end_reason = hangup_end_reason(webhook.hangup_cause_code)
+        if end_reason:
+            # The carrier refused the dial at its concurrency limit.
+            patch["end_reason"] = end_reason
+            patch.setdefault("call_response", "failed")
         try:
             if query_call_id:
                 await backend_client.update_call(query_call_id, org_id, patch)
@@ -143,17 +195,14 @@ async def telephony_answer(request: Request) -> Response:
     call_id = query_call_id
     provider = ""
     record = True
+    platform_call = False
 
     try:
         agent = await backend_client.get_agent(agent_id, org_id)
-        if agent_category(agent) != "telephony":
-            return PlainTextResponse(
-                "Agent is not a telephony agent",
-                status_code=400,
-            )
-        provider = telephony_provider(agent)
-        # Public builder test calls keep no audio, at the carrier either.
-        record = not keeps_no_recordings(agent)
+        provider, platform_call = await _answer_provider(agent, agent_id, org_id, call_id)
+        # Public builder test calls and shared-number calls keep no audio at
+        # the carrier.
+        record = not keeps_no_recordings(agent) and not platform_call
 
         if not call_id:
             sid = webhook.provider_call_sid
@@ -187,6 +236,9 @@ async def telephony_answer(request: Request) -> Response:
             exc,
         )
         return PlainTextResponse(str(exc), status_code=502)
+
+    if platform_call and call_id:
+        await _mark_answered(org_id, call_id)
 
     if record and provider and webhook.provider_call_sid:
         asyncio.create_task(

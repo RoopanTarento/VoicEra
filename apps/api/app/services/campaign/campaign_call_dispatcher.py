@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.services import call_log_service, sandbox_limits
+from app.services import call_log_service, sandbox_limits, shared_telephony
 from app.services.call_concurrency import (
     CallConcurrencySlot,
     call_concurrency,
@@ -32,6 +32,7 @@ from apps.telephony.phone_format import format_e164_for_call_log
 from apps.pii import mask_phone, redact_text, scrub_mapping
 from app.services.secure import gateway as secure_gateway
 from app.services.secure import security_audit
+from app.services.shared_telephony import SandboxCallRefused
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,10 @@ STATUS_POLL_SECS = int(os.environ.get("TELEPHONY_BULK_STATUS_POLL_SECS", "30"))
 STATUS_POLL_MAX_ROUNDS = int(
     os.environ.get("TELEPHONY_BULK_STATUS_POLL_MAX_ROUNDS", "120")
 )
+# Shared-number campaigns: how long a row waits for a free line before the
+# rest of the batch goes back to the queue, and how often it checks.
+SHARED_LINE_WAIT_SECONDS = 120.0
+SHARED_LINE_POLL_SECONDS = 3.0
 
 
 def _client_supports_bulk(client: Any) -> bool:
@@ -150,6 +155,8 @@ class CampaignCallDispatcher:
 
         org_id = str(campaign["org_id"])
         agent_id = str(campaign["agent_id"])
+        if campaign.get("platform_telephony"):
+            return await self._process_shared_batch(campaign, batch_size)
         provider = self._telephony_provider(campaign)
         if self._paused_for_daily_limit(campaign_id, org_id):
             return 0
@@ -510,19 +517,177 @@ class CampaignCallDispatcher:
                 )
                 return
 
+    async def _process_shared_batch(
+        self, campaign: dict[str, Any], batch_size: int
+    ) -> int:
+        """A sandbox campaign on the shared number.
+
+        Each call goes through shared-number admission with this campaign's
+        fair share of the campaign lines, instead of the organisation slot and
+        the from-number pool. A refused row is never dialled:
+
+        - NUMBER_NOT_ALLOWED: the row is skipped with the reason.
+        - DAILY_LIMIT: the campaign pauses until the sandbox day resets (the
+          orchestrator resumes it); rows stay queued.
+        - LINES_BUSY: wait for a line, then hand the rest back to the queue.
+        - ALREADY_CALLING: that row goes back to the queue for a later batch.
+
+        Live calls are never cut; a smaller share only stops new calls.
+        """
+        campaign_id = str(campaign["campaign_id"])
+        org_id = str(campaign["org_id"])
+        await shared_telephony.campaign_heartbeat(campaign_id)
+        queued_runs = repo.claim_queued_runs_for_processing(
+            campaign_id,
+            scheduled_before=datetime.now(timezone.utc),
+            limit=batch_size,
+        )
+        if not queued_runs:
+            return 0
+
+        processed_count = 0
+        done_ids: set[str] = set()
+        try:
+            for queued_run in queued_runs:
+                qid = str(queued_run["queued_run_id"])
+                await self.apply_rate_limit(
+                    org_id, int(campaign.get("rate_limit_per_second") or 1)
+                )
+                try:
+                    result = await self._dial_shared_row(queued_run, campaign)
+                except SandboxCallRefused as exc:
+                    if exc.code == shared_telephony.NUMBER_NOT_ALLOWED:
+                        repo.update_queued_run(
+                            qid,
+                            state="skipped",
+                            skip_reason=exc.code,
+                            processed_at=datetime.now(timezone.utc).isoformat(),
+                        )
+                        done_ids.add(qid)
+                        failed = int(campaign.get("failed_rows") or 0) + 1
+                        repo.update_campaign(campaign_id, failed_rows=failed)
+                        campaign = repo.get_campaign_by_id(campaign_id) or campaign
+                        continue
+                    if exc.code == shared_telephony.DAILY_LIMIT:
+                        self._pause_for_today(campaign_id, exc.message)
+                        await shared_telephony.campaign_stopped(campaign_id)
+                        break
+                    if exc.code == shared_telephony.ALREADY_CALLING:
+                        continue  # back to the queue with the other unfinished rows
+                    break  # LINES_BUSY after waiting: try again next batch
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("Error processing queued run %s: %s", qid, exc)
+                    repo.update_queued_run(
+                        qid,
+                        state="failed",
+                        processed_at=datetime.now(timezone.utc).isoformat(),
+                    )
+                    done_ids.add(qid)
+                    continue
+
+                processed_patch: dict[str, Any] = {
+                    "state": "processed",
+                    "processed_at": datetime.now(timezone.utc).isoformat(),
+                }
+                if result.get("call_id"):
+                    processed_patch["call_id"] = result["call_id"]
+                repo.update_queued_run(qid, **processed_patch)
+                done_ids.add(qid)
+                processed_count += 1
+                current_processed = int(campaign.get("processed_rows") or 0) + 1
+                repo.update_campaign(campaign_id, processed_rows=current_processed)
+                campaign = repo.get_campaign_by_id(campaign_id) or campaign
+                await shared_telephony.campaign_heartbeat(campaign_id)
+        finally:
+            await self._return_unprocessed_claims(queued_runs, done_ids)
+        return processed_count
+
+    async def _dial_shared_row(
+        self, queued_run: dict[str, Any], campaign: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Dial one row on the shared number, waiting a while for a free line."""
+        org_id = str(campaign["org_id"])
+        agent_id = str(campaign["agent_id"])
+        campaign_id = str(campaign["campaign_id"])
+        queued_run_id = str(queued_run["queued_run_id"])
+        context = dict(queued_run.get("context_variables") or {})
+        contact_id = str(context.get("contact_id") or "").strip()
+        phone_number = str(context.get("phone_number") or "").strip()
+        if not contact_id and not phone_number:
+            raise ValueError(f"No contact in queued run {queued_run_id}")
+        variables = {k: v for k, v in context.items() if k != "phone_number"}
+        variables.update(
+            {
+                "campaign_id": campaign_id,
+                "source_uuid": queued_run.get("source_uuid"),
+                "caller_number": shared_telephony.caller_id(),
+                "direction": "outbound",
+            }
+        )
+        if phone_number:
+            variables["called_number"] = phone_number
+
+        async def _dial() -> dict[str, Any]:
+            if contact_id:
+                # VoicEra Secure: the number is resolved inside the gateway for
+                # this dial only and never touches the queue.
+                return await secure_gateway.dial_contact(
+                    org_id,
+                    agent_id,
+                    contact_id,
+                    custom_variables=variables,
+                    initiated_by=f"campaign:{campaign_id}",
+                    enforce_concurrency=False,
+                    shared_campaign_id=campaign_id,
+                )
+            return await initiate_outbound_call(
+                org_id,
+                agent_id,
+                phone_number,
+                custom_variables=variables,
+                enforce_concurrency=False,
+                shared_campaign_id=campaign_id,
+            )
+
+        waited = 0.0
+        while True:
+            try:
+                result = await _dial()
+                break
+            except SandboxCallRefused as exc:
+                if exc.code != shared_telephony.LINES_BUSY or waited >= SHARED_LINE_WAIT_SECONDS:
+                    raise
+                await asyncio.sleep(SHARED_LINE_POLL_SECONDS)
+                waited += SHARED_LINE_POLL_SECONDS
+        call_id = result.get("call_id")
+        if call_id:
+            call_log_service.update_call_log(
+                str(call_id),
+                {"campaign_id": campaign_id, "queued_run_id": queued_run_id},
+            )
+        return result
+
+    def _pause_for_today(self, campaign_id: str, message: str) -> None:
+        """Pause a campaign for today's minutes; the orchestrator resumes it
+        once the sandbox day resets (``resume_after``)."""
+        logger.info("Campaign %s paused: sandbox phone minutes used for today", campaign_id)
+        repo.update_campaign(
+            campaign_id,
+            state="paused",
+            paused_reason=sandbox_limits.LIMIT_PAUSE_REASON,
+            paused_message=message,
+            resume_after=shared_telephony.resets_at().isoformat(),
+        )
+
     def _paused_for_daily_limit(self, campaign_id: str, org_id: str) -> bool:
         """Pause the campaign (rather than fail its contacts) when the sandbox's
         daily test or phone minutes are used up. True when it was paused."""
         try:
             sandbox_limits.check_daily_minutes(org_id, phone=True)
         except sandbox_limits.SandboxLimitError as exc:
-            logger.info("Campaign %s paused: sandbox %s used for today", campaign_id, exc.code)
-            repo.update_campaign(
-                campaign_id,
-                state="paused",
-                paused_reason=sandbox_limits.LIMIT_PAUSE_REASON,
-                paused_message=str(exc),
-            )
+            self._pause_for_today(campaign_id, str(exc))
             return True
         return False
 

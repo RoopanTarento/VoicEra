@@ -156,8 +156,14 @@ def _seconds_today(org_id: str, call_type: dict[str, Any], now: datetime | None 
     total = 0.0
     for doc in get_database()[CALLS].find(
         {**_org_calls(org_id), "call_type": call_type, "start_time_utc": {"$gte": since.isoformat()}},
-        {"duration": 1, "start_time_utc": 1, "end_time_utc": 1, "status": 1, "_id": 0},
+        {
+            "duration": 1, "start_time_utc": 1, "end_time_utc": 1, "status": 1,
+            "platform_telephony": 1, "answered_at_utc": 1, "call_response": 1, "_id": 0,
+        },
     ):
+        if doc.get("platform_telephony"):
+            total += _answered_seconds(doc, now)
+            continue
         duration = doc.get("duration")
         if isinstance(duration, (int, float)) and duration > 0:
             total += float(duration)
@@ -166,6 +172,25 @@ def _seconds_today(org_id: str, call_type: dict[str, Any], now: datetime | None 
             if started:
                 total += max(0.0, (now - started).total_seconds())
     return total
+
+
+def _answered_seconds(doc: dict[str, Any], now: datetime) -> float:
+    """A shared-number call is billed from when the callee picked up (the
+    carrier bills from answer): a call that only rang costs nothing."""
+    answered = _parse(doc.get("answered_at_utc"))
+    if answered is None:
+        # No answer stamp (its update failed): fall back to the whole call if
+        # the runtime reported it answered.
+        duration = doc.get("duration")
+        if doc.get("call_response") == "answered" and isinstance(duration, (int, float)):
+            return max(0.0, float(duration))
+        return 0.0
+    ended = _parse(doc.get("end_time_utc"))
+    if ended is None:
+        if not _is_open(doc, now):
+            return 0.0
+        ended = now
+    return max(0.0, (ended - answered).total_seconds())
 
 
 def browser_seconds_today(org_id: str, now: datetime | None = None) -> float:

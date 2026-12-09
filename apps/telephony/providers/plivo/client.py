@@ -100,6 +100,8 @@ class PlivoClient:
         answer_method: str = "POST",
         hangup_url: Optional[str] = None,
         hangup_method: str = "POST",
+        time_limit: Optional[int] = None,
+        ring_timeout: Optional[int] = None,
     ) -> Dict[str, Any]:
         return await application.initiate_call(
             self,
@@ -107,9 +109,19 @@ class PlivoClient:
             to_number=to_number,
             answer_url=answer_url,
             answer_method=answer_method,
+            time_limit=time_limit,
+            ring_timeout=ring_timeout,
             hangup_url=hangup_url,
             hangup_method=hangup_method,
         )
+
+    async def speak_on_call(self, call_uuid: str, text: str) -> bool:
+        """Capability hook: provider-side TTS on a live call."""
+        return await application.speak_on_call(self, call_uuid, text)
+
+    async def hangup_call(self, call_uuid: str) -> bool:
+        """Capability hook: hang up a live call."""
+        return await application.hangup_call(self, call_uuid)
 
     # --- Recording ---
 

@@ -23,6 +23,7 @@ from app.models.schemas import (
     CampaignCsvUploadResponse,
     CampaignProgressResponse,
     CampaignResponse,
+    CampaignRowResponse,
     CampaignRunsListResponse,
     CreateCampaignRequest,
     ObdCampaignStatusResponse,
@@ -51,7 +52,9 @@ from app.services.campaign.runner import campaign_runner_service
 from app.services.campaign.source_sync_factory import get_sync_service
 from app.services.campaign.status_processor import handle_call_terminal
 from app.services import phone_number_service
-from app.services import sandbox_limits
+from app.services import sandbox_limits, shared_telephony
+from app.services.campaign import sandbox_campaigns
+from app.services.outbound_call_service import uses_shared_number
 from app.services.campaign.source_sync import CampaignSourceSyncService
 from app.services.campaign.sources.secure_contacts import SOURCE_TYPE as SECURE_CONTACTS_SOURCE
 from app.services.secure import insights as secure_insights
@@ -157,6 +160,8 @@ def _to_campaign_response(doc: dict[str, Any]) -> CampaignResponse:
         completed_at=doc.get("completed_at"),
         paused_reason=doc.get("paused_reason") or None,
         paused_message=doc.get("paused_message") or None,
+        resume_after=doc.get("resume_after") or None,
+        platform_telephony=bool(doc.get("platform_telephony")),
     )
 
 
@@ -222,6 +227,21 @@ def _snapshot_telephony_binding(
     else:
         from_number = attached[0]
     return provider, from_number
+
+
+def _shared_agent(org_id: str, agent_id: str) -> dict[str, Any] | None:
+    """The agent when a campaign with it runs on the sandbox's shared number
+    (any agent; no attached number needed), else None."""
+    try:
+        agent = agent_service.get_agent(org_id, agent_id)
+    except AgentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return agent if uses_shared_number(org_id, agent) else None
+
+
+def _shared_binding() -> tuple[str, str]:
+    """Provider and caller ID of a shared-number campaign."""
+    return shared_telephony.provider(), shared_telephony.caller_id()
 
 
 def _validate_source_owner(org_id: str, source_type: str, source_id: str) -> None:
@@ -392,14 +412,21 @@ async def create_campaign(
         # Uploads are protected on arrival; older clients still send "csv".
         body.source_type = SECURE_CONTACTS_SOURCE
     body.name = _campaign_name(org_id, body.name)
-    agent = _validate_telephony_agent(org_id, body.agent_id)
-    provider, from_number = _snapshot_telephony_binding(
-        org_id, agent, body.from_number
-    )
-    # VI / OBD bulk campaigns are paced by the provider, not VoicERA concurrency.
-    is_obd = bool(body.obd_config) or provider == "vi"
-    if not is_obd:
-        _validate_max_concurrency(org_id, body.agent_id, body.max_concurrency)
+    shared = _shared_agent(org_id, body.agent_id) is not None
+    if shared:
+        # Sandbox campaign on the shared number: any agent, no attached number,
+        # lines from the sandbox's campaign pool rather than max_concurrency.
+        provider, from_number = _shared_binding()
+        is_obd = False
+    else:
+        agent = _validate_telephony_agent(org_id, body.agent_id)
+        provider, from_number = _snapshot_telephony_binding(
+            org_id, agent, body.from_number
+        )
+        # VI / OBD bulk campaigns are paced by the provider, not VoicERA concurrency.
+        is_obd = bool(body.obd_config) or provider == "vi"
+        if not is_obd:
+            _validate_max_concurrency(org_id, body.agent_id, body.max_concurrency)
     _validate_source_owner(org_id, body.source_type, body.source_id)
 
     try:
@@ -423,7 +450,9 @@ async def create_campaign(
         if body.obd_config:
             orchestrator_metadata["obd_config"] = body.obd_config.model_dump()
     else:
-        orchestrator_metadata["max_concurrency"] = body.max_concurrency
+        orchestrator_metadata["max_concurrency"] = (
+            settings.SANDBOX_CAMPAIGN_MAX_PER if shared else body.max_concurrency
+        )
         if body.schedule_config:
             orchestrator_metadata["schedule_config"] = body.schedule_config.model_dump()
         if body.circuit_breaker:
@@ -449,6 +478,7 @@ async def create_campaign(
             ),
             "orchestrator_metadata": orchestrator_metadata,
             "from_number": from_number,
+            "platform_telephony": shared,
             "created_by": current_user.get("email"),
         }
     )
@@ -510,19 +540,25 @@ async def duplicate_campaign(
     existing = [str(c.get("name") or "") for c in repo.list_campaigns(org_id)]
     wanted = (body.name if body else None) or naming.copy_name(str(source.get("name") or "Campaign"), existing)
     name = _campaign_name(org_id, wanted)
-    agent = _validate_telephony_agent(org_id, str(source["agent_id"]))
+    shared = _shared_agent(org_id, str(source["agent_id"])) is not None
     _validate_source_owner(org_id, str(source.get("source_type") or ""), str(source["source_id"]))
-    # Re-snapshot provider + CLI like create does; keep the old CLI while it is
-    # still attached to the agent, otherwise fall back to the agent's first one.
-    telephony = agent.get("telephony") or {}
-    provider = str(telephony.get("provider") or "").strip().lower() or source.get("telephony_provider")
-    previous_from = str(source.get("from_number") or "").strip()
-    attached = _agent_from_numbers(org_id, str(source["agent_id"]), agent)
-    from_number = previous_from if previous_from in attached else attached[0]
     metadata = {
         k: v for k, v in dict(source.get("orchestrator_metadata") or {}).items()
         if k in ("max_concurrency", "schedule_config", "circuit_breaker", "obd_config")
     }
+    if shared:
+        provider, from_number = _shared_binding()
+        metadata.pop("obd_config", None)
+        metadata["max_concurrency"] = settings.SANDBOX_CAMPAIGN_MAX_PER
+    else:
+        agent = _validate_telephony_agent(org_id, str(source["agent_id"]))
+        # Re-snapshot provider + CLI like create does; keep the old CLI while it is
+        # still attached to the agent, otherwise fall back to the agent's first one.
+        telephony = agent.get("telephony") or {}
+        provider = str(telephony.get("provider") or "").strip().lower() or source.get("telephony_provider")
+        previous_from = str(source.get("from_number") or "").strip()
+        attached = _agent_from_numbers(org_id, str(source["agent_id"]), agent)
+        from_number = previous_from if previous_from in attached else attached[0]
     doc = repo.create_campaign(
         {
             "org_id": org_id,
@@ -535,6 +571,7 @@ async def duplicate_campaign(
             "retry_config": source.get("retry_config") or dict(DEFAULT_CAMPAIGN_RETRY_CONFIG),
             "orchestrator_metadata": metadata,
             "from_number": from_number,
+            "platform_telephony": shared,
             "created_by": current_user.get("email"),
         }
     )
@@ -578,6 +615,7 @@ async def delete_campaign(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     repo.delete_queued_runs_for_campaign(campaign_id)
     repo.delete_campaign(campaign_id)
+    await sandbox_campaigns.stopped(existing)
     audit_log.record(
         org_id,
         entity_type="campaign",
@@ -598,9 +636,10 @@ async def start_campaign(
     org_id = _require_org(current_user)
     try:
         campaign = repo.get_campaign_for_org(org_id, campaign_id)
-        sandbox_limits.check_campaign_start(org_id, campaign_id)
-        await campaign_runner_service.start_campaign(campaign_id)
-    except sandbox_limits.SandboxLimitError as exc:
+        await sandbox_campaigns.guarded_start(
+            org_id, campaign, lambda: campaign_runner_service.start_campaign(campaign_id)
+        )
+    except sandbox_campaigns.CampaignStartRefused as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except CampaignNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -631,6 +670,7 @@ async def pause_campaign(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await sandbox_campaigns.stopped(campaign)
     audit_log.record(
         org_id,
         entity_type="campaign",
@@ -651,9 +691,13 @@ async def resume_campaign(
     org_id = _require_org(current_user)
     try:
         campaign = repo.get_campaign_for_org(org_id, campaign_id)
-        sandbox_limits.check_campaign_start(org_id, campaign_id)
-        await campaign_runner_service.resume_campaign(campaign_id)
-    except sandbox_limits.SandboxLimitError as exc:
+
+        async def _resume() -> None:
+            await campaign_runner_service.resume_campaign(campaign_id)
+            repo.update_campaign(campaign_id, resume_after=None)
+
+        await sandbox_campaigns.guarded_start(org_id, campaign, _resume)
+    except sandbox_campaigns.CampaignStartRefused as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except CampaignNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -714,6 +758,36 @@ async def update_campaign(
             entity_name=doc.get("name"),
         )
     return _to_campaign_response(doc)
+
+
+@router.get("/{campaign_id}/rows", response_model=list[CampaignRowResponse])
+async def get_campaign_rows(
+    campaign_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> list[CampaignRowResponse]:
+    """Every number in the campaign with its queue state, including numbers
+    with no call yet ("Waiting for a free line") or skipped. Numbers are masked."""
+    org_id = _require_org(current_user)
+    try:
+        repo.get_campaign_for_org(org_id, campaign_id)
+    except CampaignNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    rows = []
+    for run in repo.list_queued_runs(campaign_id):
+        context = run.get("context_variables") or {}
+        number = context.get("phone_number")
+        rows.append(
+            CampaignRowResponse(
+                queued_run_id=str(run["queued_run_id"]),
+                contact_id=context.get("contact_id"),
+                phone_number=mask_phone(str(number)) if number else context.get("masked_phone"),
+                state=str(run.get("state") or "queued"),
+                skip_reason=run.get("skip_reason"),
+                call_id=run.get("call_id"),
+                retry_count=int(run.get("retry_count") or 0),
+            )
+        )
+    return rows
 
 
 @router.get("/{campaign_id}/runs", response_model=CampaignRunsListResponse)
@@ -1077,6 +1151,23 @@ async def redial_campaign(
     metadata = dict(parent.get("orchestrator_metadata") or {})
     metadata["parent_campaign_id"] = campaign_id
 
+    # A redial of a shared-number campaign stays on the shared number, with
+    # its line pool, fair share and the sandbox's campaign rules.
+    shared = bool(parent.get("platform_telephony"))
+    from_number = parent.get("from_number")
+    if shared:
+        if not shared_telephony.enabled():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Shared-number calls are off; this campaign can't be redialled.",
+            )
+        from_number = shared_telephony.caller_id()
+        metadata["max_concurrency"] = settings.SANDBOX_CAMPAIGN_MAX_PER
+        try:
+            sandbox_limits.check_campaign_rows("This redial", len(candidates))
+        except sandbox_limits.SandboxLimitError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
     child = repo.create_campaign(
         {
             "org_id": org_id,
@@ -1088,7 +1179,8 @@ async def redial_campaign(
             "rate_limit_per_second": parent.get("rate_limit_per_second", 1),
             "retry_config": parent.get("retry_config"),
             "orchestrator_metadata": metadata,
-            "from_number": parent.get("from_number"),
+            "from_number": from_number,
+            "platform_telephony": shared,
             "created_by": current_user.get("email"),
         }
     )

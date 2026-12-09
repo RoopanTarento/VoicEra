@@ -71,6 +71,8 @@ def create_campaign(doc: dict[str, Any]) -> dict[str, Any]:
         "retry_config": doc.get("retry_config") or dict(DEFAULT_CAMPAIGN_RETRY_CONFIG),
         "orchestrator_metadata": doc.get("orchestrator_metadata") or {},
         "from_number": doc.get("from_number"),
+        # Sandbox campaign dialled from the shared sandbox number.
+        "platform_telephony": bool(doc.get("platform_telephony")),
         "logs": [],
         "created_by": doc.get("created_by"),
         "created_at": now,
@@ -113,7 +115,7 @@ def list_campaigns(org_id: str) -> list[dict[str, Any]]:
 
 def update_campaign(campaign_id: str, **fields: Any) -> dict[str, Any] | None:
     patch = {k: v for k, v in fields.items() if v is not None or k in {
-        "source_sync_error", "completed_at", "started_at"
+        "source_sync_error", "completed_at", "started_at", "resume_after"
     }}
     patch["updated_at"] = _now_iso()
     result = get_database()[CAMPAIGNS].update_one(
@@ -268,6 +270,17 @@ def return_processing_queued_runs_without_call(
         {"$set": {"state": "queued", "claimed_at": None}},
     )
     return int(result.modified_count)
+
+
+def list_queued_runs(campaign_id: str, limit: int = 1000) -> list[dict[str, Any]]:
+    """Every queued run of a campaign, oldest first."""
+    cursor = (
+        get_database()[QUEUED_RUNS]
+        .find({"campaign_id": campaign_id})
+        .sort("created_at", 1)
+        .limit(limit)
+    )
+    return [_to_doc(d) or {} for d in cursor]
 
 
 def update_queued_run(queued_run_id: str, **fields: Any) -> dict[str, Any] | None:

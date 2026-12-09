@@ -379,6 +379,28 @@ class Settings(BaseSettings):
     SANDBOX_ACTIVE_CAMPAIGNS: int = Field(
         default=1, description="Campaigns running (or paused by the daily limit) at once per organisation; 0 = no limit"
     )
+    # Shared sandbox telephony: sandbox organisations with no telephony of their
+    # own call from VoicEra's account (TRY_PHONE_*) and SANDBOX_PHONE_NUMBER.
+    # Call length is SANDBOX_MAX_CALL_SECONDS and daily phone time
+    # SANDBOX_PHONE_MINUTES_PER_DAY; see docs/developer/reference/shared-telephony.md.
+    SANDBOX_RING_TIMEOUT_SECONDS: int = Field(
+        default=20, description="Shared-number calls stop ringing after this many seconds"
+    )
+    SANDBOX_TELEPHONY_MAX_CONCURRENT: int = Field(
+        default=40, description="Shared-number calls at once across the whole sandbox"
+    )
+    SANDBOX_ORG_PHONE_CONCURRENCY: int = Field(
+        default=6, description="Shared-number calls at once per organisation"
+    )
+    SANDBOX_CAMPAIGN_POOL: int = Field(
+        default=30, description="Of SANDBOX_TELEPHONY_MAX_CONCURRENT, the most campaigns may hold at once"
+    )
+    SANDBOX_CAMPAIGN_MAX_PER: int = Field(
+        default=5, description="Lines one shared-number campaign may hold (its fair share is at most this)"
+    )
+    SANDBOX_PHONE_LOCK_SECONDS: int = Field(
+        default=240, description="How long a phone is held as 'already being called' if its call never reports an end"
+    )
     SANDBOX_DAY_UTC_OFFSET_MINUTES: int = Field(
         default=330, description="The sandbox day starts at midnight at this offset from UTC (330 = India)"
     )

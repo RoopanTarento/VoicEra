@@ -191,7 +191,8 @@
               "docs/developer/reference/multi-tenancy",
               "docs/developer/reference/provider-registry",
               "docs/developer/reference/provider-auth",
-              "docs/developer/reference/call-concurrency"
+              "docs/developer/reference/call-concurrency",
+              "docs/developer/reference/shared-telephony"
             ]
           },
           {

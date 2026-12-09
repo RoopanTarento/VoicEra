@@ -840,6 +840,23 @@ class CallLogUpdateRequest(BaseModel):
     end_time_utc: Optional[str] = None
     status: Optional[CallLogStatus] = None
     call_response: Optional[CallResponse] = None
+    # Why the call ended when it isn't a plain hangup, e.g. LINES_BUSY (the
+    # carrier refused the dial at its concurrency limit).
+    end_reason: Optional[str] = None
+    # Shared-number calls: when the callee picked up (from the carrier's answer
+    # webhook). Phone minutes are billed from here, not from dialling.
+    answered_at_utc: Optional[str] = None
+
+
+class SandboxTestCallRequest(BaseModel):
+    """"Call me": have an agent call this phone from the shared sandbox number."""
+
+    agent_id: str = Field(..., min_length=1)
+    to_number: str = Field(..., min_length=1, description="An Indian mobile, e.g. 98765 43210 or +91 98765 43210")
+
+
+class SandboxTestCallResponse(BaseModel):
+    call_id: str
 
 
 class CallMetricsBody(BaseModel):
@@ -896,6 +913,10 @@ class CallLogResponse(BaseModel):
     contact_id: Optional[str] = None
     analysis: Optional[dict[str, Any]] = None
     transcript_source: Optional[str] = None
+    end_reason: Optional[str] = None
+    # Sandbox call on the shared number (VoicEra's telephony account).
+    platform_telephony: bool = False
+    answered_at_utc: Optional[str] = None
 
 
 class CallLogListResponse(BaseModel):
@@ -1071,6 +1092,10 @@ class CampaignResponse(BaseModel):
     # "sandbox_daily_limit" when the sandbox paused it for today's minutes, "user" when paused by hand.
     paused_reason: Optional[str] = None
     paused_message: Optional[str] = None
+    # When a campaign the sandbox paused for today's minutes resumes by itself.
+    resume_after: Optional[str] = None
+    # Sandbox campaign dialled from the shared sandbox number.
+    platform_telephony: bool = False
 
 
 class CampaignCsvUploadResponse(BaseModel):
@@ -1172,6 +1197,19 @@ class ObdCampaignStatus(BaseModel):
 
 class ObdCampaignStatusResponse(BaseModel):
     statuses: list[ObdCampaignStatus] = Field(default_factory=list)
+
+
+class CampaignRowResponse(BaseModel):
+    """One number in a campaign with its queue state, including numbers with
+    no call yet (waiting for a free line) or skipped."""
+
+    queued_run_id: str
+    contact_id: Optional[str] = None
+    phone_number: Optional[str] = Field(default=None, description="Masked")
+    state: str = Field(..., description="queued, processing, processed, failed or skipped")
+    skip_reason: Optional[str] = Field(default=None, description="e.g. NUMBER_NOT_ALLOWED")
+    call_id: Optional[str] = None
+    retry_count: int = 0
 
 
 class CampaignRunsListResponse(BaseModel):
