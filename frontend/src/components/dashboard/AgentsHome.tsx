@@ -46,6 +46,8 @@ import { useAuth } from "@/components/AuthProvider";
 import { usePermissions } from "@/components/PermissionsProvider";
 import { AgentTestModal } from "@/components/dashboard/AgentTestModal";
 import { TestCallSheet } from "@/components/dashboard/TestCallSheet";
+import { SharedPhoneTestSheet } from "@/components/dashboard/SharedPhoneTestSheet";
+import { useSharedPhone, usesSharedNumber } from "@/lib/shared-phone";
 import type { AgentApiResponse, CallLogItem, PhoneNumberItem } from "@/lib/api-types";
 
 type SortOption = "recent" | "oldest" | "name";
@@ -123,7 +125,7 @@ function buildAgentStats(calls: CallLogItem[]): Record<string, AgentCallStats> {
 
 type LinkStatusTone = "ok" | "error" | "neutral";
 
-function linkStatus(raw: AgentApiResponse | undefined): { tone: LinkStatusTone; label: string } {
+function linkStatus(raw: AgentApiResponse | undefined, sharedNumber = false): { tone: LinkStatusTone; label: string } {
   if (!raw) return { tone: "neutral", label: "—" };
   if (raw.agent_category === "websocket") {
     return { tone: "neutral", label: "WebSocket" };
@@ -133,6 +135,8 @@ function linkStatus(raw: AgentApiResponse | undefined): { tone: LinkStatusTone; 
     const suffix = provider ? ` (${provider.toUpperCase()})` : "";
     return { tone: "ok", label: `${raw.linked_phone_number}${suffix}` };
   }
+  // On the sandbox, calls go out on the shared number: nothing to attach.
+  if (sharedNumber) return { tone: "ok", label: "Shared sandbox number" };
   return { tone: "error", label: "Not linked" };
 }
 
@@ -289,6 +293,8 @@ interface AgentCardProps extends AgentCardActions {
   index: number;
   attachedByEmail?: string | null;
   access: AgentCardAccess;
+  /** Phone calls with this agent go out on the sandbox's shared number (no number to attach). */
+  sharedNumber: boolean;
 }
 
 /** Grid card: channel icon, identity, link status, and test actions. */
@@ -299,6 +305,7 @@ function AgentCard({
   index,
   attachedByEmail,
   access,
+  sharedNumber,
   onOpenEdit,
   onTestCall,
   onTestBrowser,
@@ -309,17 +316,19 @@ function AgentCard({
 }: AgentCardProps) {
   const isTelephony = raw?.agent_category === "telephony";
   // Phone test calls need calls:phone (every role has it); without a number the
-  // button shows disabled, with the reason, rather than no button at all.
-  const canTestCall = isTelephony && Boolean(raw?.linked_phone_number) && access.canDial;
+  // button shows disabled, with the reason, rather than no button at all. On the
+  // sandbox's shared number every agent can call a phone, with nothing attached.
+  const canTestCall = (sharedNumber || (isTelephony && Boolean(raw?.linked_phone_number))) && access.canDial;
   const showTestButton = isTelephony ? access.canDial || access.canTestBrowser : access.canTestBrowser;
+  const showSharedPhoneButton = !isTelephony && sharedNumber && access.canDial;
   const testCallReason = !isTelephony
     ? undefined
-    : !raw?.linked_phone_number
-      ? "Attach a phone number to this agent first"
-      : !access.canDial
-        ? "Your role can't place phone test calls"
+    : !access.canDial
+      ? "Your role can't place phone test calls"
+      : !sharedNumber && !raw?.linked_phone_number
+        ? "Attach a phone number to this agent first"
         : undefined;
-  const status = linkStatus(raw);
+  const status = linkStatus(raw, sharedNumber);
   const statusStyle = LINK_STATUS_STYLES[status.tone];
   const createdByName = raw?.created_by ? nameFromEmail(raw.created_by) : null;
   const attachedByName =
@@ -381,7 +390,7 @@ function AgentCard({
 
      
 
-      {showTestButton || access.canWrite ? (
+      {showTestButton || showSharedPhoneButton || access.canWrite ? (
         <div className="flex items-center gap-2 border-t border-v-hairline pt-3.5">
           {!showTestButton ? null : isTelephony ? (
             <Button
@@ -401,6 +410,13 @@ function AgentCard({
               Test on Browser
             </Button>
           )}
+          {showSharedPhoneButton ? (
+            <Tooltip text="Test by phone">
+              <IconButton aria-label="Test by phone" onClick={onTestCall} className="size-[42px]">
+                <Phone className="size-4" strokeWidth={1.9} />
+              </IconButton>
+            </Tooltip>
+          ) : null}
           {access.canWrite ? (
             <Tooltip text="Edit" className="ml-auto">
               <IconButton aria-label="Edit agent" onClick={onOpenEdit} className="size-[42px]">
@@ -426,6 +442,7 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
     canDial: can("calls:phone"),
   };
   const router = useRouter();
+  const { phone: sharedPhone, refresh: refreshSharedPhone } = useSharedPhone();
   const [agents, setAgents] = useState<DashboardAgent[]>([]);
   const [statsVisible, setStatsVisible] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -858,6 +875,7 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
               index={index}
               attachedByEmail={phoneNumbersByAgentId[a.id]?.last_link_by_email}
               access={cardAccess}
+              sharedNumber={usesSharedNumber(sharedPhone, rawAgents[a.id])}
               onOpenEdit={() => goToEdit(a.id)}
               onTestCall={() => openTestCall(a.id)}
               onTestBrowser={() => openTestBrowser(a.id)}
@@ -875,7 +893,25 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
       ) : null}
 
       {testCallAgent && cardAccess.canDial ? (
-        <TestCallSheet key={testCallAgent.agent_id} agent={testCallAgent} onClose={() => setTestCallAgentId(null)} onNotify={onNotify} />
+        usesSharedNumber(sharedPhone, testCallAgent) ? (
+          <SharedPhoneTestSheet
+            key={testCallAgent.agent_id}
+            agent={testCallAgent}
+            phone={sharedPhone}
+            onRefreshPhone={refreshSharedPhone}
+            onTestBrowser={
+              testCallAgent.agent_category !== "telephony" && cardAccess.canTestBrowser
+                ? () => {
+                    setTestCallAgentId(null);
+                    setTestAgentId(testCallAgent.agent_id);
+                  }
+                : undefined
+            }
+            onClose={() => setTestCallAgentId(null)}
+          />
+        ) : (
+          <TestCallSheet key={testCallAgent.agent_id} agent={testCallAgent} onClose={() => setTestCallAgentId(null)} onNotify={onNotify} />
+        )
       ) : null}
 
       <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} widthClassName="max-w-sm">
