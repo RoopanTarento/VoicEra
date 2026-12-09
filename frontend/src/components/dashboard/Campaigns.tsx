@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { CampaignAnalysis } from "@/components/dashboard/CampaignAnalysis";
 import { CampaignResults } from "@/components/dashboard/CampaignResults";
+import { PhoneTimeToday, SandboxCampaignRules } from "@/components/dashboard/SandboxTelephony";
 import { NameField, nameReady } from "@/components/ui/NameField";
 import { useCampaigns } from "@/hooks/useCampaigns";
 import { usePermissions } from "@/components/PermissionsProvider";
@@ -26,6 +27,17 @@ import { listContactLists, type ContactList } from "@/lib/api/contact-lists";
 import { apiFetchBlob } from "@/lib/api/http";
 import { listAgents } from "@/lib/api-client";
 import { formatDateTime, maskPhoneNumber } from "@/lib/format";
+import {
+  formatClock,
+  minutesLabel,
+  pausedForToday,
+  runStatus,
+  talkSeconds,
+  timeUntil,
+  useSharedPhone,
+  usesSharedNumber,
+  type SharedPhone,
+} from "@/lib/shared-phone";
 import { copyName, downloadName, tidyName } from "@/lib/naming";
 import type {
   AgentApiResponse,
@@ -86,6 +98,11 @@ function stateLabel(state: CampaignState) {
   return state.charAt(0).toUpperCase() + state.slice(1);
 }
 
+/** The state, saying so when the sandbox paused it for today's phone time. */
+function campaignStateLabel(c: CampaignApiResponse) {
+  return pausedForToday(c) ? "Paused · phone time used" : stateLabel(c.state);
+}
+
 function progressPct(c: CampaignApiResponse): number {
   if (!c.total_rows) return 0;
   return (c.processed_rows / c.total_rows) * 100;
@@ -137,10 +154,13 @@ function NewCampaignDialog({
   agents,
   takenNames,
   creating,
+  sharedPhone,
   onCreate,
   onClose,
 }: {
   agents: AgentApiResponse[];
+  /** The sandbox's shared number and limits (off outside the sandbox). */
+  sharedPhone: SharedPhone;
   /** Existing campaign names: a new one must differ (ignoring case). */
   takenNames: string[];
   creating: boolean;
@@ -178,16 +198,25 @@ function NewCampaignDialog({
     };
   }, []);
 
+  // On the sandbox's shared number any agent can run a campaign, with nothing attached.
   const eligibleAgents = useMemo(
-    () => agents.filter((a) => a.agent_category === "telephony" && a.linked_phone_number),
-    [agents],
+    () =>
+      agents.filter(
+        (a) => usesSharedNumber(sharedPhone, a) || (a.agent_category === "telephony" && a.linked_phone_number),
+      ),
+    [agents, sharedPhone],
   );
   const selectedAgent = useMemo(
     () => eligibleAgents.find((a) => a.agent_id === agentId),
     [eligibleAgents, agentId],
   );
   const viSelected = isViAgent(selectedAgent);
+  const sharedSelected = usesSharedNumber(sharedPhone, selectedAgent);
   const usableLists = useMemo(() => lists.filter((l) => l.size > 0), [lists]);
+  // Sandbox campaigns call a limited number of contacts (checked again by the API).
+  const rowCap = sharedPhone.sandboxLimits ? sharedPhone.campaignMaxNumbers : null;
+  const selectedList = usableLists.find((l) => l.list_id === listId);
+  const overCap = Boolean(rowCap && selectedList && selectedList.size > rowCap);
   const scheduleWindow = scheduleConfig.slots[0] ?? { start_time: "09:00", end_time: "17:00" };
 
   function patchObd<K extends keyof ObdCampaignConfig>(key: K, value: ObdCampaignConfig[K]) {
@@ -268,6 +297,17 @@ function NewCampaignDialog({
               </Link>{" "}
               first.
             </span>
+          ) : overCap && selectedList && rowCap ? (
+            <span className="text-xs text-v-danger">
+              {selectedList.name} has {selectedList.size.toLocaleString()} numbers. Sandbox campaigns can call up to{" "}
+              {rowCap}. Remove {(selectedList.size - rowCap).toLocaleString()} and upload the list again under{" "}
+              <Link href="/contact-lists" className="font-medium underline">
+                Contact lists
+              </Link>
+              .
+            </span>
+          ) : rowCap ? (
+            <span className="text-xs font-light text-v-muted">Sandbox campaigns can call up to {rowCap} numbers.</span>
           ) : null}
         </label>
 
@@ -283,10 +323,19 @@ function NewCampaignDialog({
           </Select>
           {eligibleAgents.length === 0 ? (
             <span className="text-xs font-light text-v-muted">
-              No telephony agent has a linked phone number yet — attach one under Agents first.
+              {sharedPhone.enabled
+                ? "No agents yet — build one under Agents first."
+                : "No telephony agent has a linked phone number yet — attach one under Agents first."}
             </span>
           ) : null}
         </label>
+
+        {sharedSelected ? (
+          <>
+            <SandboxCampaignRules phone={sharedPhone} />
+            <PhoneTimeToday phone={sharedPhone} />
+          </>
+        ) : null}
 
         {viSelected ? (
           <div className="flex flex-col gap-4 rounded-v-md border border-v-line bg-v-soft p-3.5">
@@ -403,16 +452,25 @@ function NewCampaignDialog({
                   onChange={(e) => setRateLimit(Number(e.target.value) || 1)}
                 />
               </label>
-              <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-                Max concurrent calls
-                <Input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={maxConcurrency}
-                  onChange={(e) => setMaxConcurrency(Number(e.target.value) || 1)}
-                />
-              </label>
+              {sharedSelected ? (
+                <div className="flex flex-col gap-1.5 text-[13px] font-medium">
+                  Max concurrent calls
+                  <span className="text-xs font-light leading-relaxed text-v-muted">
+                    Set by the sandbox: campaigns share its lines.
+                  </span>
+                </div>
+              ) : (
+                <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+                  Max concurrent calls
+                  <Input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={maxConcurrency}
+                    onChange={(e) => setMaxConcurrency(Number(e.target.value) || 1)}
+                  />
+                </label>
+              )}
             </div>
 
             <div className="flex flex-col gap-3 border-t border-v-line pt-3.5">
@@ -534,7 +592,7 @@ function NewCampaignDialog({
           </Button>
           <Button
             size="sm"
-            disabled={!nameReady(name, takenNames) || !listId || !agentId || creating}
+            disabled={!nameReady(name, takenNames) || !listId || !agentId || overCap || creating}
             onClick={confirmCreate}
           >
             {creating ? <Spinner /> : null}
@@ -663,11 +721,13 @@ async function downloadReport(campaign: CampaignApiResponse) {
 function CampaignDetailDialog({
   campaign,
   canExport,
+  sharedPhone,
   onNotify,
   onClose,
 }: {
   campaign: CampaignApiResponse;
   canExport: boolean;
+  sharedPhone: SharedPhone;
   onNotify: (title: string, note: string) => void;
   onClose: () => void;
 }) {
@@ -675,6 +735,8 @@ function CampaignDetailDialog({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
+  // On the shared sandbox number: status in plain words and talk time (duration includes ringing).
+  const shared = Boolean(campaign.platform_telephony);
 
   useEffect(() => {
     let cancelled = false;
@@ -720,6 +782,7 @@ function CampaignDetailDialog({
         onClose={onClose}
       />
       <div className="flex flex-col gap-6 overflow-y-auto p-5">
+        {shared ? <SharedCampaignStatus campaign={campaign} phone={sharedPhone} /> : null}
         <CampaignResults campaignId={campaign.campaign_id} />
 
         <section className="flex flex-col gap-3 border-t border-v-line pt-5">
@@ -748,9 +811,19 @@ function CampaignDetailDialog({
                   {runs.map((r, i) => (
                     <tr key={r.call_id ?? i} className="border-b border-v-line last:border-b-0">
                       <td className="px-4 py-3 font-mono text-xs">{maskPhoneNumber(r.to_number)}</td>
-                      <td className="px-4 py-3">{r.status ?? "–"}</td>
+                      <td className="px-4 py-3">
+                        {shared ? <Badge tone={runStatus(r).tone}>{runStatus(r).label}</Badge> : (r.status ?? "–")}
+                      </td>
                       <td className="px-4 py-3">{r.call_response ?? "–"}</td>
-                      <td className="px-4 py-3">{r.duration != null ? `${r.duration}s` : "–"}</td>
+                      <td className="px-4 py-3">
+                        {shared
+                          ? talkSeconds(r) > 0
+                            ? formatClock(talkSeconds(r))
+                            : "–"
+                          : r.duration != null
+                            ? `${r.duration}s`
+                            : "–"}
+                      </td>
                       <td className="px-4 py-3 text-xs text-v-muted">{formatDateTime(r.created_at)}</td>
                     </tr>
                   ))}
@@ -761,6 +834,42 @@ function CampaignDetailDialog({
         </section>
       </div>
     </Dialog>
+  );
+}
+
+// --- Sandbox campaign status (shared number) -----------------------------------
+
+function SharedCampaignStatus({ campaign, phone }: { campaign: CampaignApiResponse; phone: SharedPhone }) {
+  const left = Math.max(0, campaign.total_rows - campaign.processed_rows);
+  const resumeIn = timeUntil(campaign.resume_after);
+  const daily = phone.phoneMinutes?.limit;
+  return (
+    <section className="flex flex-col gap-3" aria-label="Sandbox campaign status">
+      {pausedForToday(campaign) ? (
+        <div className="flex flex-col gap-1 rounded-v-md border border-v-warn-tint bg-v-warn-tint px-4 py-3">
+          <span className="text-[14px] font-semibold text-v-warn-ink">
+            {daily ? `Paused: today's ${minutesLabel(daily)} ${daily === 1 ? "is" : "are"} used up` : "Paused: today's phone time is used up"}
+          </span>
+          <span className="text-[13px] text-v-warn-ink">
+            {left.toLocaleString()} {left === 1 ? "number" : "numbers"} left. It picks up again on its own after
+            midnight India time{resumeIn ? ` (${resumeIn})` : ""}.
+          </span>
+        </div>
+      ) : null}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-2 rounded-v-md bg-v-soft p-4">
+          <span className="text-[13px] font-semibold">Progress</span>
+          <span className="font-mono text-[13px]">
+            {campaign.processed_rows.toLocaleString()} of {campaign.total_rows.toLocaleString()} called
+          </span>
+          <ProgressBar pct={progressPct(campaign)} />
+          <span className="text-[12px] text-v-muted">
+            From {phone.callerId ?? "the shared sandbox number"}. Lines are shared with other sandbox campaigns.
+          </span>
+        </div>
+        <PhoneTimeToday phone={phone} />
+      </div>
+    </section>
   );
 }
 
@@ -829,6 +938,7 @@ export function Campaigns({ onNotify }: { onNotify: (title: string, note: string
     remove,
   } = useCampaigns(onNotify);
   const canAnalyse = can("analytics:read");
+  const { phone: sharedPhone } = useSharedPhone();
   const [view, setView] = useState<"campaigns" | "analysis">("campaigns");
   const [duplicateTarget, setDuplicateTarget] = useState<CampaignApiResponse | null>(null);
   const takenNames = useMemo(() => campaigns.map((c) => c.name), [campaigns]);
@@ -1141,7 +1251,7 @@ export function Campaigns({ onNotify }: { onNotify: (title: string, note: string
             const obd = isObdCampaign(c, agentById);
             return (
               <div key={c.campaign_id} className="flex flex-col gap-3.5 rounded-v-md border border-v-line bg-white p-4.5">
-                {!obd ? <Badge tone={stateTone(c.state)}>{stateLabel(c.state)}</Badge> : null}
+                {!obd ? <Badge tone={stateTone(c.state)}>{campaignStateLabel(c)}</Badge> : null}
                 <span className="flex flex-col gap-1 min-w-0">
                   <span className="truncate text-[15px] font-semibold">{c.name}</span>
                   <span className="text-xs font-light text-v-muted">
@@ -1203,7 +1313,7 @@ export function Campaigns({ onNotify }: { onNotify: (title: string, note: string
                       <span className="font-mono text-[10.5px] w-16 text-right text-v-muted">
                         {Math.round(progressPct(c))}%
                       </span>
-                      <Badge tone={stateTone(c.state)}>{stateLabel(c.state)}</Badge>
+                      <Badge tone={stateTone(c.state)}>{campaignStateLabel(c)}</Badge>
                     </>
                   )}
                   {/* Row click opens the report; the controls keep their own clicks. */}
@@ -1225,6 +1335,7 @@ export function Campaigns({ onNotify }: { onNotify: (title: string, note: string
           agents={agents}
           takenNames={takenNames}
           creating={creating}
+          sharedPhone={sharedPhone}
           onCreate={create}
           onClose={() => setCreateOpen(false)}
         />
@@ -1262,6 +1373,7 @@ export function Campaigns({ onNotify }: { onNotify: (title: string, note: string
           key={detailTarget.campaign_id}
           campaign={detailTarget}
           canExport={canExport}
+          sharedPhone={sharedPhone}
           onNotify={onNotify}
           onClose={() => setDetailTarget(null)}
         />
