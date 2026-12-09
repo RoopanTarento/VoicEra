@@ -60,7 +60,11 @@ _BASE_URLS: dict[str, str | None] = {
     "openai": None,
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
+    # A team's own server (e.g. Gemma): its address is stored with its key
+    # under Integrations, so it is read from there (see _compatible_base_url).
+    "openai_compatible": None,
 }
+COMPATIBLE = "openai_compatible"
 _DEFAULT_MODELS = try_stack.PREVIEW_LLM_MODELS
 
 _TRANSLATE_TO_PROMPT = (
@@ -201,6 +205,23 @@ def _auth_key(stored: dict[str, Any] | None) -> str:
     return str(raw or "").strip()
 
 
+def _compatible_base_url() -> str:
+    """Address of the OpenAI-compatible server the preview may use: the
+    TRY_KEY_ORG_ID workspace's, else the one the platform lends."""
+    stores: list[dict[str, Any] | None] = []
+    if settings.TRY_KEY_ORG_ID.strip():
+        try:
+            stores.append(auth_service.get_provider_auth(settings.TRY_KEY_ORG_ID.strip(), COMPATIBLE, mask_secrets=False))
+        except Exception:
+            logger.warning("Try-agent couldn't read TRY_KEY_ORG_ID's %s address", COMPATIBLE)
+    stores.append(auth_service.default_provider_auth(COMPATIBLE))
+    for stored in stores:
+        url = str(((stored or {}).get("auth") or {}).get("base_url") or "").strip()
+        if url:
+            return url
+    return ""
+
+
 def _org_key(org_id: str, provider: str) -> str:
     """The key an organisation connected for ``provider`` under Integrations."""
     try:
@@ -210,10 +231,15 @@ def _org_key(org_id: str, provider: str) -> str:
         return ""
 
 
+def _try_providers() -> list[str]:
+    """TRY_LLM_PROVIDER in order of preference (it is a comma-separated list)."""
+    return [p.strip().lower() for p in (settings.TRY_LLM_PROVIDER or "openai").split(",") if p.strip()] or ["openai"]
+
+
 def text_model_candidates() -> list[str]:
     """Providers the preview may use for its own text, in order: TRY_LLM_PROVIDER,
     then any the platform lends (DEFAULT_PROVIDERS), then the Agent Builder's."""
-    order = [(settings.TRY_LLM_PROVIDER or "openai").strip().lower()]
+    order = _try_providers()
     order += sorted(auth_service.lent_providers())
     order.append((settings.COPILOT_LLM_PROVIDER or "").strip().lower())
     return [p for p in dict.fromkeys(order) if p in _BASE_URLS]
@@ -222,10 +248,12 @@ def text_model_candidates() -> list[str]:
 def resolve_text_model() -> tuple[str, str, str, str] | None:
     """(provider, model, key, where the key came from) for the first candidate
     with a key, or None. Never logs or returns the key outside this module."""
-    try_provider = (settings.TRY_LLM_PROVIDER or "openai").strip().lower()
+    first = _try_providers()[0]
     for provider in text_model_candidates():
+        if provider == COMPATIBLE and not _compatible_base_url():
+            continue  # a key without the server's address is no use
         sources: list[tuple[str, str]] = []
-        if provider == try_provider:
+        if provider == first:
             sources.append(("TRY_LLM_API_KEY", settings.TRY_LLM_API_KEY.strip()))
             if settings.TRY_KEY_ORG_ID.strip():
                 sources.append(("TRY_KEY_ORG_ID workspace", _org_key(settings.TRY_KEY_ORG_ID.strip(), provider)))
@@ -236,7 +264,7 @@ def resolve_text_model() -> tuple[str, str, str, str] | None:
             sources.append(("COPILOT_LLM_API_KEY", settings.COPILOT_LLM_API_KEY.strip()))
         for source, key in sources:
             if key:
-                custom = (settings.TRY_LLM_MODEL or "").strip() if provider == try_provider else ""
+                custom = (settings.TRY_LLM_MODEL or "").strip() if provider == first else ""
                 return provider, custom or _DEFAULT_MODELS[provider], key, source
     return None
 
@@ -251,8 +279,9 @@ def _client() -> tuple[AsyncOpenAI, str, str]:
         raise TryError("The preview's AI model isn't set up on this server yet.", status_code=503)
     provider, model, key, _source = found
     kwargs: dict[str, Any] = {"api_key": key, "max_retries": 1, "timeout": 30}
-    if _BASE_URLS[provider]:
-        kwargs["base_url"] = _BASE_URLS[provider]
+    base_url = _compatible_base_url() if provider == COMPATIBLE else _BASE_URLS[provider]
+    if base_url:
+        kwargs["base_url"] = base_url
     return AsyncOpenAI(**kwargs), provider, model
 
 
