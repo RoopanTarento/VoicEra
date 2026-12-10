@@ -2,20 +2,26 @@ import { claimVisitorAgents, clearDemoDraft, readDemoDraft, saveTriedAgent } fro
 
 const BUILT_KEY = "voicera.builtAgents";
 
-let inFlight: Promise<{ saved: string[]; failed: number }> | null = null;
+/** An agent built before signing in, now in the workspace. */
+export interface CarriedAgent {
+  agent_id: string;
+  name: string;
+}
+
+let inFlight: Promise<{ saved: CarriedAgent[]; failed: number }> | null = null;
 
 /** Signed in: move every agent this browser built before signing in into the
  * workspace (the server keeps them per visitor; an older single draft kept in
  * this browser is saved too). Safe to call from several pages at once: one
  * request runs, and a second call later finds nothing left to move. */
-export function claimBuiltAgents(): Promise<{ saved: string[]; failed: number }> {
+export function claimBuiltAgents(): Promise<{ saved: CarriedAgent[]; failed: number }> {
   if (inFlight) return inFlight;
   inFlight = (async () => {
-    const saved: string[] = [];
+    const saved: CarriedAgent[] = [];
     let failed = 0;
     try {
       const res = await claimVisitorAgents();
-      saved.push(...res.saved.map((a) => a.name));
+      saved.push(...res.saved.map((a) => ({ agent_id: a.agent_id, name: a.name })));
       failed += res.failed;
     } catch {
       failed += 0; // Nothing kept on the server for this browser, or the claim isn't available.
@@ -24,7 +30,7 @@ export function claimBuiltAgents(): Promise<{ saved: string[]; failed: number }>
     if (legacy && !saved.length) {
       try {
         const one = await saveTriedAgent(legacy);
-        saved.push(one.name);
+        saved.push({ agent_id: one.agent_id, name: one.name });
         clearDemoDraft();
       } catch {
         failed += 1;

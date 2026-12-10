@@ -24,7 +24,9 @@ import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { useWalkthrough } from "@/components/walkthrough";
 import { getSandboxLimits, type SandboxLimits } from "@/lib/api/sandbox";
-import { claimBuiltAgents } from "@/lib/carry-agents";
+import { CarriedAgentsDialog } from "@/components/dashboard/CarriedAgentsDialog";
+import { claimBuiltAgents, type CarriedAgent } from "@/lib/carry-agents";
+import { useSharedPhone } from "@/lib/shared-phone";
 
 const noSubscribe = () => () => {};
 
@@ -100,7 +102,9 @@ export default function SandboxPage() {
   const welcome = useSyncExternalStore(noSubscribe, () => new URLSearchParams(window.location.search).get("welcome") === "1", () => false);
   const [limits, setLimits] = useState<SandboxLimits | null>(null);
   const [error, setError] = useState("");
-  const [carried, setCarried] = useState<string[] | null>(null);
+  const [carried, setCarried] = useState<CarriedAgent[] | null>(null);
+  const [showCarried, setShowCarried] = useState(false);
+  const { phone: sharedPhone } = useSharedPhone();
 
   function load() {
     getSandboxLimits()
@@ -124,6 +128,7 @@ export default function SandboxPage() {
       .then(({ saved }) => {
         if (!saved.length) return;
         setCarried(saved);
+        setShowCarried(true);
         load();
       })
       .catch(() => {});
@@ -154,12 +159,12 @@ export default function SandboxPage() {
       </div>
 
       {carried?.length ? (
-        <div className="flex items-center gap-3 rounded-v-lg border border-v-line bg-white px-4 py-3 text-[14px]" role="status">
-          <CheckCircle2 className="size-5 shrink-0 text-v-ok" strokeWidth={2} />
-          <span>
+        <div className="flex flex-wrap items-center gap-3 rounded-v-lg border border-v-accent/30 bg-v-pale/50 px-4 py-3 text-[14px]" role="status">
+          <CheckCircle2 className="size-5 shrink-0 text-v-accent" strokeWidth={2} />
+          <span className="min-w-0 flex-1">
             {carried.length === 1 ? (
               <>
-                <span className="font-semibold">{carried[0]}</span>, the agent you built before signing up, is in Agents.
+                <span className="font-semibold">{carried[0].name}</span>, the agent you built before signing up, is in Agents.
               </>
             ) : (
               <>
@@ -167,7 +172,26 @@ export default function SandboxPage() {
               </>
             )}
           </span>
+          <Link
+            href={`/dashboard?fresh=${carried.map((a) => encodeURIComponent(a.agent_id)).join(",")}`}
+            className="shrink-0 text-[13.5px] font-semibold text-v-accent hover:text-v-accent-deep"
+          >
+            Open Agents
+          </Link>
         </div>
+      ) : null}
+      {showCarried && carried?.length ? (
+        <CarriedAgentsDialog
+          agents={carried}
+          sharedPhone={sharedPhone.enabled}
+          onCallMe={
+            can("calls:phone")
+              ? (id) => router.push(`/dashboard?fresh=${carried.map((a) => encodeURIComponent(a.agent_id)).join(",")}&call=${encodeURIComponent(id)}`)
+              : undefined
+          }
+          onClose={() => setShowCarried(false)}
+          onAgents={() => router.push(`/dashboard?fresh=${carried.map((a) => encodeURIComponent(a.agent_id)).join(",")}`)}
+        />
       ) : null}
 
       {error ? (

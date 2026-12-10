@@ -20,33 +20,33 @@ export function useReducedMotion(): boolean {
   );
 }
 
-/** The headline's job phrase: it rolls in every 2.2 s, with a small voice
- * wave beside it, and stops on ``pinned`` once the visitor picks a job.
- * Screen readers get one steady sentence instead of the changing words. */
-export function CyclingPhrase({ pinned }: { pinned: string | null }) {
+/** The headline's job phrase, in a deep-to-light blue gradient: it rolls in
+ * every 2.2 s (``onTick`` each time) and stops on ``pinned`` once the visitor
+ * picks a job. Screen readers get one steady sentence instead of the changing
+ * words. */
+export function CyclingPhrase({ pinned, onTick }: { pinned: string | null; onTick?: () => void }) {
   const reduce = useReducedMotion();
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
     if (pinned || reduce) return;
-    const timer = window.setInterval(() => setIndex((i) => (i + 1) % CYCLING_PHRASES.length), 2200);
+    const timer = window.setInterval(() => {
+      setIndex((i) => (i + 1) % CYCLING_PHRASES.length);
+      onTick?.();
+    }, 2200);
     return () => window.clearInterval(timer);
-  }, [pinned, reduce]);
+  }, [pinned, reduce, onTick]);
 
   const phrase = pinned ?? CYCLING_PHRASES[index];
   return (
     <>
       <span className="sr-only">{pinned ?? "answers questions, sends reminders and more"}</span>
-      <span aria-hidden="true" className="inline-flex max-w-full items-center gap-3 rounded-[16px] bg-v-pale px-4 py-1 text-v-accent sm:rounded-[22px] sm:px-6">
-        <span key={phrase} className="v-word-in">
-          {phrase}
-        </span>
-        <span className="v-wave flex h-[.5em] shrink-0 items-center gap-[3px]">
-          <i className="h-full" />
-          <i className="h-full" />
-          <i className="h-full" />
-          <i className="h-full" />
-        </span>
+      <span
+        aria-hidden="true"
+        key={phrase}
+        className="v-word-in inline-block bg-[linear-gradient(90deg,#1740c4,#1f4ee8_40%,#6f8dff)] bg-clip-text pb-[.08em] text-transparent"
+      >
+        {phrase}
       </span>
     </>
   );

@@ -94,7 +94,9 @@ export function PromptComposer({
         if (canSend) onSubmit();
       }}
       className={`overflow-hidden rounded-[26px] transition-shadow focus-within:shadow-[0_0_0_4px_rgba(31,78,232,.10),0_18px_44px_-22px_rgba(31,78,232,.4)] ${
-        beam ? "v-beam shadow-[0_18px_44px_-24px_rgba(20,22,26,.32)]" : "border border-v-line-strong bg-white focus-within:border-v-accent"
+        beam
+          ? "border border-v-accent/25 bg-white shadow-[0_0_0_6px_rgba(31,78,232,.06),0_28px_56px_-30px_rgba(31,78,232,.6)] focus-within:border-v-accent/60"
+          : "border border-v-line-strong bg-white focus-within:border-v-accent"
       }`}
     >
       <div className="flex items-end gap-3 py-3 pl-5 pr-3 sm:py-4 sm:pl-7">
@@ -154,7 +156,7 @@ export function PromptComposer({
           disabled={!canSend}
           aria-label={routing ? "Building your agent" : "Build my agent"}
           aria-busy={routing}
-          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-v-accent text-white shadow-[0_1px_2px_rgba(31,78,232,.4),0_8px_18px_-8px_rgba(31,78,232,.55)] transition-[background-color,transform] hover:bg-v-accent-deep active:scale-95 disabled:bg-[#c8d2f5] disabled:shadow-none"
+          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#3f6bee,#1740c4)] text-white shadow-[0_1px_2px_rgba(31,78,232,.4),0_8px_18px_-8px_rgba(31,78,232,.55)] transition-[filter,transform] hover:brightness-110 active:scale-95 disabled:bg-none disabled:bg-[#c8d2f5] disabled:shadow-none"
         >
           {routing ? (
             <span aria-hidden="true" className="v-wave flex h-[18px] items-center gap-[3px]">

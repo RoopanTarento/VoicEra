@@ -83,7 +83,7 @@ export default function SignInPage() {
                 : "Welcome back. Sign in to your VoicEra sandbox."}
             </p>
           </div>
-          <DemoAgentNote />
+          <DemoAgentNote mode="signin" />
 
           <form
             className="flex flex-col gap-4"

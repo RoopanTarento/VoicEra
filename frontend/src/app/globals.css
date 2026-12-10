@@ -559,6 +559,63 @@ textarea:focus {
 .v-wave > i:nth-child(4) {
   animation-delay: 0.45s;
 }
+/* Landing hero: a soft blue glow from the top that breathes, and a fainter
+ * one drifting across it. */
+.v-glow {
+  background: radial-gradient(closest-side, rgba(31, 78, 232, 0.26), rgba(143, 168, 255, 0.2) 45%, rgba(221, 228, 252, 0.16) 70%, rgba(251, 250, 247, 0) 100%);
+  animation: v-glow-breathe 7s ease-in-out infinite;
+}
+.v-glow-2 {
+  background: radial-gradient(closest-side, rgba(120, 150, 255, 0.24), rgba(251, 250, 247, 0));
+  animation: v-glow-drift 11s ease-in-out infinite;
+}
+@keyframes v-glow-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+@keyframes v-glow-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-90px, 22px);
+  }
+}
+/* An agent card landing in the workspace (after sign-up). */
+.v-land-in {
+  animation: v-land-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes v-land-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A card that just arrived in the workspace: a soft blue ring for a few seconds. */
+.v-fresh {
+  animation: v-fresh 2.4s ease-out 3;
+}
+@keyframes v-fresh {
+  0% {
+    box-shadow: 0 0 0 0 rgba(31, 78, 232, 0.35);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px rgba(31, 78, 232, 0);
+  }
+}
 /* The "Change to" tray and the template cards opening. */
 .v-tray-in {
   animation: v-tray-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -591,7 +648,11 @@ textarea:focus {
   .v-orch-dot,
   .v-word-in,
   .v-wave > i,
-  .v-tray-in {
+  .v-tray-in,
+  .v-land-in,
+  .v-fresh,
+  .v-glow,
+  .v-glow-2 {
     animation: none !important;
   }
 }

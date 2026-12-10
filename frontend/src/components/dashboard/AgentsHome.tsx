@@ -294,6 +294,8 @@ interface AgentCardProps extends AgentCardActions {
   access: AgentCardAccess;
   /** Phone calls with this agent go out on the sandbox's shared number (no number to attach). */
   sharedNumber: boolean;
+  /** Just moved in from the public builder: highlighted, with a "New" badge. */
+  fresh?: boolean;
 }
 
 /** Grid card: channel icon, identity, link status, and test actions. */
@@ -305,6 +307,7 @@ function AgentCard({
   attachedByEmail,
   access,
   sharedNumber,
+  fresh = false,
   onOpenEdit,
   onTestCall,
   onTestBrowser,
@@ -339,8 +342,16 @@ function AgentCard({
       variants={cardVariants}
       initial="hidden"
       animate="visible"
-      className="flex flex-col gap-3.5 overflow-hidden rounded-v-xl border border-v-line bg-white p-5 shadow-[var(--v-shadow-card)] transition-colors duration-[120ms] hover:border-v-fg"
+      className={`flex flex-col gap-3.5 overflow-hidden rounded-v-xl border bg-white p-5 shadow-[var(--v-shadow-card)] transition-colors duration-[120ms] hover:border-v-fg ${
+        fresh ? "v-fresh border-v-accent" : "border-v-line"
+      }`}
     >
+      {fresh ? (
+        <span className="-mb-1.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-v-pale px-2.5 py-1 text-[11.5px] font-semibold text-v-accent">
+          <span className="size-1.5 rounded-full bg-v-accent" aria-hidden="true" />
+          New · from your demo
+        </span>
+      ) : null}
       <div className="flex min-w-0 items-start justify-between gap-2">
         <button
           type="button"
@@ -438,7 +449,20 @@ function AgentCard({
 
 const STATS_VISIBLE_KEY = "voicera_stats_visible";
 
-export function AgentsHome({ onNotify }: { onNotify: (title: string, note: string) => void }) {
+export function AgentsHome({
+  onNotify,
+  fresh = [],
+  callAgentId = null,
+  onCallClosed,
+}: {
+  onNotify: (title: string, note: string) => void;
+  /** Agents that just moved in from the public builder (highlighted). */
+  fresh?: string[];
+  /** Open Call me for this agent as soon as it's in the list. */
+  callAgentId?: string | null;
+  /** That Call me panel was closed. */
+  onCallClosed?: () => void;
+}) {
   const { session } = useAuth();
   const { can } = usePermissions();
   const cardAccess: AgentCardAccess = {
@@ -506,7 +530,13 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
   }, []);
 
   const testAgent = testAgentId ? rawAgents[testAgentId] ?? null : null;
-  const testCallAgent = testCallAgentId ? rawAgents[testCallAgentId] ?? null : null;
+  // "Call me now" after moving in opens the phone panel once the agent is listed.
+  const callId = testCallAgentId ?? (callAgentId && rawAgents[callAgentId] ? callAgentId : null);
+  const testCallAgent = callId ? rawAgents[callId] ?? null : null;
+  const closeTestCall = () => {
+    setTestCallAgentId(null);
+    if (callAgentId) onCallClosed?.();
+  };
 
   function openTestCall(id: string) {
     setTestCallAgentId(id);
@@ -882,6 +912,7 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
               attachedByEmail={phoneNumbersByAgentId[a.id]?.last_link_by_email}
               access={cardAccess}
               sharedNumber={usesSharedNumber(sharedPhone, rawAgents[a.id])}
+              fresh={fresh.includes(a.id)}
               onOpenEdit={() => goToEdit(a.id)}
               onTestCall={() => openTestCall(a.id)}
               onTestBrowser={() => openTestBrowser(a.id)}
@@ -908,15 +939,15 @@ export function AgentsHome({ onNotify }: { onNotify: (title: string, note: strin
             onTestBrowser={
               testCallAgent.agent_category !== "telephony" && cardAccess.canTestBrowser
                 ? () => {
-                    setTestCallAgentId(null);
+                    closeTestCall();
                     setTestAgentId(testCallAgent.agent_id);
                   }
                 : undefined
             }
-            onClose={() => setTestCallAgentId(null)}
+            onClose={closeTestCall}
           />
         ) : (
-          <TestCallSheet key={testCallAgent.agent_id} agent={testCallAgent} onClose={() => setTestCallAgentId(null)} onNotify={onNotify} />
+          <TestCallSheet key={testCallAgent.agent_id} agent={testCallAgent} onClose={closeTestCall} onNotify={onNotify} />
         )
       ) : null}
 

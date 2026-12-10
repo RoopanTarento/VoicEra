@@ -732,6 +732,20 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         phone={endedOnPhone}
         actions={summaryActions}
         onSignIn={() => router.push("/signup")}
+        keep={
+          template
+            ? {
+                name: template.name,
+                detail: [
+                  [catalogue.languages.find((l) => l.code === answers.language)?.native, languageName].filter((x, i, all) => x && all.indexOf(x) === i).join(" "),
+                  sector?.name,
+                  `${created.agent.cards} ${created.agent.cards === 1 ? "document" : "documents"}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              }
+            : undefined
+        }
         launch={workspace ? <SaveToAgents panel onSave={() => void saveToAgents()} saving={saving} error={saveError} /> : undefined}
       />
     );

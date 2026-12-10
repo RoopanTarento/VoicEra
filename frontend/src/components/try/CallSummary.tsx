@@ -2,14 +2,20 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { AudioLines } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { HandoffRail } from "@/components/try/HandoffRail";
 import { Spinner } from "@/components/ui/Spinner";
 import type { EndedCall } from "@/components/try/LiveCall";
 import { summariseTryCall, type CallRef, type TryCallSummary } from "@/lib/api/try-agent";
 import { showValue } from "@/lib/demo-copy";
 
-const LAUNCH_BENEFITS = ["Test calls on your own phone", "Get a phone number", "Upload a contact list", "Run a campaign", "See how every call went"];
+/** The agent the visitor just tested, as the "Keep this agent" card shows it. */
+export interface KeptAgent {
+  name: string;
+  /** e.g. "ಕನ್ನಡ Kannada · Health · 22 documents" */
+  detail: string;
+}
 
 function duration(total: number): string {
   const m = Math.floor(total / 60);
@@ -26,6 +32,7 @@ export function CallSummary({
   actions,
   onSignIn,
   launch,
+  keep,
   phone = false,
 }: {
   call: EndedCall;
@@ -35,8 +42,10 @@ export function CallSummary({
   /** Under the transcript: Try again (and whatever else the builder offers). */
   actions: React.ReactNode;
   onSignIn: () => void;
-  /** Replaces the "Sign up to launch" panel (the sandbox's Package Builder saves instead). */
+  /** Replaces the "Keep this agent" panel (the sandbox's Package Builder saves instead). */
   launch?: React.ReactNode;
+  /** The agent shown in the "Keep this agent" panel. */
+  keep?: KeptAgent;
   /** A phone test call: its transcript comes from the call log, shown open. */
   phone?: boolean;
 }) {
@@ -133,24 +142,33 @@ export function CallSummary({
       </div>
 
       {launch ?? (
-      <aside className="flex h-fit flex-col gap-5 rounded-[24px] bg-v-fg px-7 py-8 text-white">
-        <h2 className="m-0 text-[22px] font-semibold tracking-tight">Ready to call real people?</h2>
-        <p className="m-0 text-[14.5px] font-light leading-relaxed text-white/70">Sign up free and this agent moves to your sandbox, where you can:</p>
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {LAUNCH_BENEFITS.map((b) => (
-            <li key={b} className="flex items-center gap-3 text-[16px]">
-              <Check className="size-4 text-v-blue-soft" strokeWidth={2.6} />
-              {b}
-            </li>
-          ))}
-        </ul>
-        <Button onClick={onSignIn} className="mt-1 w-full !py-3.5 !text-[15px]">
-          Sign up to launch
-        </Button>
-        <Link href="/signin" className="text-center text-[14px] text-v-blue-soft underline underline-offset-4 hover:text-white">
-          Already have an account? Sign in to sandbox
-        </Link>
-      </aside>
+        <aside aria-labelledby="keep-title" className="flex h-fit flex-col gap-5 rounded-[24px] border border-v-line bg-white p-6 shadow-[0_24px_60px_-40px_rgba(31,78,232,.55)] sm:p-7">
+          {keep ? (
+            <div className="flex items-center gap-3 rounded-[16px] border border-v-line bg-v-surface-sunk p-3.5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-v-accent text-white">
+                <AudioLines className="size-[18px]" strokeWidth={2} aria-hidden="true" />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-[15px] font-semibold">{keep.name}</span>
+                <span className="text-[12.5px] leading-snug text-v-muted-2">{keep.detail}</span>
+              </span>
+              <span className="ml-auto shrink-0 rounded-full bg-v-ok-tint px-2.5 py-1 text-[11.5px] font-semibold text-v-ok-ink">Tested</span>
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-1">
+            <h2 id="keep-title" className="m-0 text-[22px] font-semibold tracking-tight">
+              Keep this agent
+            </h2>
+            <p className="m-0 text-[14px] leading-relaxed text-v-muted-2">Sign up free and it moves into your sandbox, ready to call real phones.</p>
+          </div>
+          <HandoffRail current={2} />
+          <Button onClick={onSignIn} className="w-full !py-3.5 !text-[15px]">
+            Sign up to keep it
+          </Button>
+          <Link href="/signin" className="text-center text-[14px] font-semibold text-v-accent hover:text-v-accent-deep">
+            Already have an account? Sign in
+          </Link>
+        </aside>
       )}
     </section>
   );
