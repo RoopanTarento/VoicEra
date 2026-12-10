@@ -58,3 +58,9 @@ test("each job has a headline phrase; the cycle is the spec's six", () => {
   for (const p of LANDING_PROMPTS) assert.ok(JOB_PHRASE[p.job]);
   assert.equal(CYCLING_PHRASES.length, 6);
 });
+
+test("every capsule names its department, so the arrow can build it with no questions", () => {
+  for (const p of LANDING_PROMPTS.filter((x) => x.chip)) assert.match(p.sector ?? "", /^S-[A-Z]+$/, p.id);
+  const power = LANDING_PROMPTS.find((x) => x.id === "power");
+  assert.ok(power?.announcement?.includes("{when}"));
+});

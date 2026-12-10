@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Monitor, PhoneCall, RotateCcw } from "lucide-react";
@@ -116,6 +116,8 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   const [description, setDescription] = useState("");
   // Documents and links attached in the prompt box; they become Q2's own knowledge.
   const [attachments, setAttachments] = useState<AddedSource[]>([]);
+  // A capsule's agent is created as soon as its department's knowledge is in.
+  const createWhenReady = useRef(false);
   const [prompt, setPrompt] = useState<string | null>(null);
   const [routing, setRouting] = useState(false);
   // The prompt's set-up, shown step by step before the questions.
@@ -227,8 +229,20 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
             complaintFlows: null,
           };
         });
+        if (createWhenReady.current) {
+          createWhenReady.current = false;
+          setStage("creating");
+        }
       })
-      .catch(() => !cancelled && setSources(null));
+      .catch(() => {
+        if (cancelled) return;
+        setSources(null);
+        // No knowledge to build from: let the visitor see Q2 instead.
+        if (createWhenReady.current) {
+          createWhenReady.current = false;
+          setStage("q2");
+        }
+      });
     return () => {
       cancelled = true;
       setSources(null);
@@ -242,6 +256,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
 
   /** Back to the first screen, ready to build a new agent. */
   function startOver() {
+    createWhenReady.current = false;
     setStage("landing");
     setSetup(null);
     setCreated(null);
@@ -260,12 +275,26 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     refreshAllowance();
   }
 
+  /** A template card: its four questions in order, from the department on.
+   * Nothing is guessed; a language picked in the box is pre-selected in Q3. */
+  function startTemplate(templateId: string, language: string | null) {
+    if (!catalogue) return;
+    createWhenReady.current = false;
+    setRouteNotice("");
+    setPrompt(null);
+    setOrchestrated(null);
+    setSetup({ ...newSetup(templateId), language: language ? defaultLanguage(catalogue, language) : null, added: attachments });
+    setStage("q1");
+  }
+
   /** Send the box text to the router. What the visitor fixed by tapping (the
-   * language, and the template of a ready-made prompt) is used as given; the
-   * router fills in the rest. A refusal from the router always stands. */
-  async function routeAndStart(pins: BuildPins = { language: null, templateId: null }, given?: string) {
-    const text = (given ?? description).trim();
+   * language, and the template and department of a capsule) is used as given;
+   * the router fills in the rest. A capsule's agent is then built at once, with
+   * no questions. A refusal from the router always stands. */
+  async function routeAndStart(pins: BuildPins = { language: null, templateId: null }) {
+    const text = description.trim();
     if (!catalogue || !text) return;
+    createWhenReady.current = false;
     setRouting(true);
     setRouteNotice("");
     setPrompt(text);
@@ -281,21 +310,39 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         setRouteNotice(r.reason || "That isn't something a public-service agent can do. Try describing it differently, or pick a template.");
         return;
       }
-      const sectorId = r.sector_id;
+      const pinnedSector = pins.sectorId && catalogue.sectors.some((x) => x.sector_id === pins.sectorId) ? pins.sectorId : null;
+      const sectorId = pinnedSector ?? r.sector_id;
       const templateId = pins.templateId && catalogue.templates.some((t) => t.template_id === pins.templateId) ? pins.templateId : r.template_id;
       const pinnedLanguage = pins.language ? defaultLanguage(catalogue, pins.language) : null;
       const language = pinnedLanguage ?? defaultLanguage(catalogue, r.language);
-      setSetup({ ...newSetup(templateId), sectorId, topic: r.topic, language, added: attachments });
-      // Only what the prompt didn't answer is asked: the router's ask_next
-      // decides which question opens; Q2 is always shown once there is a
-      // sector, so the visitor sees what the agent will know.
-      const next: Stage = !sectorId ? "q1" : r.ask_next === "q3" && !pinnedLanguage ? "q3" : "q2";
+      setSetup({
+        ...newSetup(templateId),
+        sectorId,
+        topic: r.topic,
+        language,
+        added: attachments,
+        ...(pins.announcement ? { announcement: pins.announcement } : {}),
+      });
+      // A capsule builds straight away (browser test call, built-in knowledge).
+      // Otherwise only what the prompt didn't answer is asked: the router's
+      // ask_next decides which question opens; Q2 is always shown once there
+      // is a sector, so the visitor sees what the agent will know.
+      const direct = Boolean(pins.direct && sectorId && language);
+      const next: Stage = direct ? "creating" : !sectorId ? "q1" : r.ask_next === "q3" && !pinnedLanguage ? "q3" : "q2";
+      if (direct) {
+        setDelivery("browser");
+        setPhoneBlocked(false);
+        setEnded(null);
+        setEndedOnPhone(false);
+        setTriedOnce(false);
+        setCreated(null);
+      }
       setAfterOrchestration(next);
       setOrchestrated({
         template: catalogue.templates.find((t) => t.template_id === templateId)?.name ?? "A ready-made template",
         sector: catalogue.sectors.find((x) => x.sector_id === sectorId)?.name ?? null,
         language: language && (pinnedLanguage || language === r.language) ? (catalogue.languages.find((l) => l.code === language)?.name ?? null) : null,
-        remaining: 5 - (QUESTION_INDEX[next] ?? 1),
+        remaining: direct ? 0 : 5 - (QUESTION_INDEX[next] ?? 1),
       });
     } catch (err) {
       setPrompt(null);
@@ -550,7 +597,16 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       <BrowserTriesUsed resetsAt={limitResetsAt ?? allowance?.browser.resets_at ?? null} limit={allowance?.browser.limit ?? 4} agentNames={built} />
     );
   } else if (stage === "orchestrating" && prompt) {
-    body = <Orchestration prompt={prompt} result={orchestrated} onDone={() => setStage(afterOrchestration)} />;
+    body = (
+      <Orchestration
+        prompt={prompt}
+        result={orchestrated}
+        onDone={() => {
+          if (afterOrchestration !== "creating" || sources) setStage(afterOrchestration);
+          else createWhenReady.current = true;
+        }}
+      />
+    );
   } else if (stage === "landing" || !setup || !template) {
     body = (
       <Landing
@@ -559,7 +615,8 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         defaultLanguage={catalogue.demo_language}
         description={description}
         onDescription={setDescription}
-        onBuild={(pins, text) => void routeAndStart(pins, text)}
+        onBuild={(pins) => void routeAndStart(pins)}
+        onTemplate={startTemplate}
         routing={routing}
         notice={routeNotice}
         attachments={attachments}

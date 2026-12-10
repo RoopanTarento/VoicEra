@@ -8,7 +8,7 @@ import { CyclingPhrase } from "@/components/try/CyclingPhrase";
 import { SignalArcs } from "@/components/try/LandingVisuals";
 import { PromptComposer, type ComposerMode } from "@/components/try/PromptComposer";
 import { canCall, type AddedSource, type DemoTemplate, type TryLanguage } from "@/lib/api/try-agent";
-import { CARD_PROMPT, JOB_PHRASE, LANDING_PROMPTS, WHEN_OPTIONS, fillPrompt, promptById, type SlotKind } from "@/lib/landing-prompts";
+import { JOB_PHRASE, LANDING_PROMPTS, WHEN_OPTIONS, fillPrompt, promptById, type SlotKind } from "@/lib/landing-prompts";
 
 /** A template card's job, in one word. */
 const JOB_WORD: Record<string, string> = {
@@ -23,18 +23,25 @@ const JOB_WORD: Record<string, string> = {
 /** What the visitor fixed by tapping, sent with the text so the router
  * never has to guess them. */
 export interface BuildPins {
-  /** Language code picked on the highlighted word or the language ribbon. */
+  /** Language code picked on the highlighted word or in the language tray. */
   language: string | null;
   /** Template of the ready-made prompt in the box, when one exists on the server. */
   templateId: string | null;
+  /** The capsule's department (used when the server has it). */
+  sectorId?: string | null;
+  /** A capsule's prompt: build the agent at once, with no questions. */
+  direct?: boolean;
+  /** What an announcement agent says (the power-cut capsule). */
+  announcement?: string;
 }
 
 /** The builder's first screen: one prompt box, empty until the visitor types,
  * speaks or taps a capsule. A capsule fills it with a ready-made prompt whose
- * language (and timing) are highlighted words to change in place. The arrow
- * sends it to the router, which picks the template and asks only what's
- * missing. A template card (under "Customise your templates") skips the box:
- * it starts that template's set-up straight away.
+ * language (and timing) are highlighted words to change in place; the arrow
+ * then builds that agent at once, with no questions. Typed or spoken text goes
+ * to the router, which picks the template and asks only what's missing. A
+ * template card (under "Customise your templates") skips the box: it opens
+ * that template's four questions, from the department on.
  *
  * ``workspace`` is the Package Builder inside the sandbox: the same box,
  * capsules and cards, without the hero, the pipeline and the footer. */
@@ -45,6 +52,7 @@ export function Landing({
   description,
   onDescription,
   onBuild,
+  onTemplate,
   routing,
   notice,
   attachments,
@@ -57,8 +65,9 @@ export function Landing({
   defaultLanguage: string | null;
   description: string;
   onDescription: (text: string) => void;
-  /** ``text`` is sent instead of the box's text (a template card). */
-  onBuild: (pins: BuildPins, text?: string) => void;
+  onBuild: (pins: BuildPins) => void;
+  /** A template card: its questions, from Q1, with the language picked so far (if any). */
+  onTemplate: (templateId: string, language: string | null) => void;
   routing: boolean;
   notice: string;
   attachments: AddedSource[];
@@ -98,14 +107,10 @@ export function Landing({
 
   // A template card starts that template at once, in the language picked so
   // far (the language question still lets the visitor change it).
-  const startFromCard = (templateId: string, job: string) => {
-    const p = promptById(CARD_PROMPT[job] ?? "");
-    if (!p || routing) return;
-    const chosen = (mode === "sentence" ? language : textLanguage) ?? firstLanguage;
-    const text = fillPrompt(p.text, { lang: languageName(chosen), when });
-    onDescription(text);
+  const startFromCard = (templateId: string) => {
+    if (routing) return;
     lift();
-    onBuild({ language: mode === "sentence" || textLanguage ? chosen : null, templateId }, text);
+    onTemplate(templateId, mode === "sentence" && active ? language : textLanguage);
   };
 
   const pick = (promptId: string) => {
@@ -147,7 +152,17 @@ export function Landing({
   const canSend = description.trim().length > 0 && !routing;
   const submit = () => {
     lift();
-    onBuild(sentenceMode && prompt ? { language, templateId: templateFor(prompt.job) } : { language: textLanguage, templateId: null });
+    onBuild(
+      sentenceMode && prompt
+        ? {
+            language,
+            templateId: templateFor(prompt.job),
+            sectorId: prompt.sector,
+            direct: true,
+            ...(prompt.announcement ? { announcement: fillPrompt(prompt.announcement, { lang: languageName(language), when }) } : {}),
+          }
+        : { language: textLanguage, templateId: null },
+    );
   };
 
   const composer = (
@@ -201,7 +216,6 @@ export function Landing({
   const templateGrid = (
     <div className="v-tray-in grid grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
       {templates.map((t, i) => {
-        const ready = Boolean(CARD_PROMPT[t.job]);
         const examples = t.example_uses
           .split(";")
           .map((s) => s.trim())
@@ -212,8 +226,8 @@ export function Landing({
           <button
             key={t.template_id}
             type="button"
-            disabled={!ready || routing}
-            onClick={() => startFromCard(t.template_id, t.job)}
+            disabled={routing}
+            onClick={() => startFromCard(t.template_id)}
             className="group flex flex-col overflow-hidden rounded-[16px] border border-v-line bg-white text-left transition-[border-color,box-shadow] duration-200 hover:border-v-accent/45 hover:shadow-[0_10px_26px_-20px_rgba(31,78,232,.45)] focus-visible:border-v-accent focus-visible:shadow-[0_0_0_3px_rgba(31,78,232,.14)] focus-visible:outline-none active:border-v-accent disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span className="flex min-h-[88px] items-end gap-2.5 border-b border-v-line/70 px-5 pb-3.5 pt-4">
