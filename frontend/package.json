@@ -8,7 +8,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test:advisor": "tsc -p tsconfig.advisor-test.json && node --test .advisor-test/advisor/tests/*.test.js"
+    "test:advisor": "tsc -p tsconfig.advisor-test.json && node --test .advisor-test/advisor/tests/*.test.js",
+    "test:landing": "tsc -p tsconfig.landing-test.json && node --test .landing-test/tests/*.test.js"
   },
   "dependencies": {
     "@pipecat-ai/client-js": "^1.13.1",

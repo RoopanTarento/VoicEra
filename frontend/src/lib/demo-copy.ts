@@ -8,6 +8,8 @@ export interface QuestionCopy {
   field: { label: string; placeholder: string; long?: boolean; required?: boolean };
   /** The line under Q2's title. */
   q2Note: (sector: string) => string;
+  /** Q2's own part, under the knowledge it answers from (none for ANSWER, whose Q2 is the knowledge). */
+  q2Part?: string;
 }
 
 export const COPY: Record<Job, QuestionCopy> = {
@@ -23,11 +25,15 @@ export const COPY: Record<Job, QuestionCopy> = {
       long: true,
       required: true,
     },
-    q2Note: () => "The agent tells them who the message is for, then answers questions only from it.",
+    q2Note: (sector) =>
+      `It gives the announcement, then answers questions from it and from the ${sector} knowledge you keep. Add your own document or link if you like.`,
+    q2Part: "Who hears the announcement",
   },
   GUIDE: {
     field: { label: "Which service, in a few words?", placeholder: "e.g. income certificate, new water connection" },
-    q2Note: () => "The steps and documents come from the official process. Pick the service the agent should walk people through.",
+    q2Note: (sector) =>
+      `It answers from the ${sector} knowledge you keep, and walks people through the service you pick. The steps and documents come from the official process.`,
+    q2Part: "The service it walks people through",
   },
   REMIND: {
     field: {
@@ -36,15 +42,21 @@ export const COPY: Record<Job, QuestionCopy> = {
       long: true,
       required: true,
     },
-    q2Note: () => "What the agent offers when someone says they can't make it.",
+    q2Note: (sector) =>
+      `If they ask a question, it answers from the ${sector} knowledge you keep. Then choose what it offers when someone can't make it.`,
+    q2Part: "If they can't make it",
   },
   COLLECT: {
     field: { label: "What is it for?", placeholder: "e.g. Feedback after a hospital stay" },
-    q2Note: (sector) => `A suggested set for ${sector}. Edit, add or remove questions; the agent asks one per turn.`,
+    q2Note: (sector) =>
+      `If someone asks a question, it answers from the ${sector} knowledge you keep. The survey questions below are a suggested set; the agent asks one per turn.`,
+    q2Part: "Survey questions",
   },
   RESOLVE: {
     field: { label: "In one line, what kind of complaints?", placeholder: "e.g. Potholes and garbage in my ward" },
-    q2Note: () => "Untick any complaint type the agent shouldn't take. Each one goes to the office shown.",
+    q2Note: (sector) =>
+      `It answers from the ${sector} knowledge you keep. Untick any complaint type it shouldn't take; each one goes to the office shown.`,
+    q2Part: "Complaint types it takes",
   },
 };
 

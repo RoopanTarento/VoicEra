@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Monitor, PhoneCall, RotateCcw } from "lucide-react";
 import { CallSummary } from "@/components/try/CallSummary";
 import { Creating, type CreatedAgent } from "@/components/try/Creating";
-import { Landing } from "@/components/try/Landing";
+import { Landing, type BuildPins } from "@/components/try/Landing";
 import { LiveCall, type EndedCall } from "@/components/try/LiveCall";
 import { PackageBuilderFrame, SaveToAgents } from "@/components/try/PackageBuilderFrame";
 import { PhoneLive, PhoneStart, type PhoneOutcome } from "@/components/try/PhoneCall";
@@ -256,15 +256,10 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     refreshAllowance();
   }
 
-  function startTemplate(templateId: string) {
-    if (!catalogue) return;
-    setRouteNotice("");
-    setPrompt(null);
-    setSetup({ ...newSetup(templateId), language: defaultLanguage(catalogue, null) });
-    setStage("q1");
-  }
-
-  async function routeAndStart() {
+  /** Send the box text to the router. What the visitor fixed by tapping (the
+   * language, and the template of a ready-made prompt) is used as given; the
+   * router fills in the rest. A refusal from the router always stands. */
+  async function routeAndStart(pins: BuildPins = { language: null, templateId: null }) {
     if (!catalogue || !description.trim()) return;
     const text = description.trim();
     setRouting(true);
@@ -283,17 +278,19 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         return;
       }
       const sectorId = r.sector_id;
-      const language = defaultLanguage(catalogue, r.language);
-      setSetup({ ...newSetup(r.template_id), sectorId, topic: r.topic, language });
+      const templateId = pins.templateId && catalogue.templates.some((t) => t.template_id === pins.templateId) ? pins.templateId : r.template_id;
+      const pinnedLanguage = pins.language ? defaultLanguage(catalogue, pins.language) : null;
+      const language = pinnedLanguage ?? defaultLanguage(catalogue, r.language);
+      setSetup({ ...newSetup(templateId), sectorId, topic: r.topic, language });
       // Only what the prompt didn't answer is asked: the router's ask_next
       // decides which question opens; Q2 is always shown once there is a
       // sector, so the visitor sees what the agent will know.
-      const next: Stage = !sectorId ? "q1" : r.ask_next === "q3" ? "q3" : "q2";
+      const next: Stage = !sectorId ? "q1" : r.ask_next === "q3" && !pinnedLanguage ? "q3" : "q2";
       setAfterOrchestration(next);
       setOrchestrated({
-        template: catalogue.templates.find((t) => t.template_id === r.template_id)?.name ?? "A ready-made template",
+        template: catalogue.templates.find((t) => t.template_id === templateId)?.name ?? "A ready-made template",
         sector: catalogue.sectors.find((x) => x.sector_id === sectorId)?.name ?? null,
-        language: language && language === r.language ? (catalogue.languages.find((l) => l.code === language)?.name ?? null) : null,
+        language: language && (pinnedLanguage || language === r.language) ? (catalogue.languages.find((l) => l.code === language)?.name ?? null) : null,
         remaining: 5 - (QUESTION_INDEX[next] ?? 1),
       });
     } catch (err) {
@@ -554,10 +551,11 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     body = (
       <Landing
         templates={catalogue.templates}
+        languages={catalogue.languages}
+        defaultLanguage={catalogue.demo_language}
         description={description}
         onDescription={setDescription}
-        onBuild={() => void routeAndStart()}
-        onTemplate={startTemplate}
+        onBuild={(pins) => void routeAndStart(pins)}
         routing={routing}
         notice={routeNotice}
         workspace={workspace}

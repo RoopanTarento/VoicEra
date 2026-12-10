@@ -772,28 +772,22 @@ export function KnowledgeQuestion({
   );
   let ready = false;
   if (sources) {
-    if (job === "ANSWER") {
-      body = <KnowledgePanel sector={sector} sources={sources} setup={setup} onSetup={onSetup} />;
-      ready = hasKnowledge(setup, sources);
-    } else if (job === "GUIDE") {
-      body = (
-        <div className="flex flex-col gap-8">
-          <ServicePicker sources={sources} setup={setup} onSetup={onSetup} />
-          <KnowledgePanel sector={sector} sources={sources} setup={setup} onSetup={onSetup} compact />
-        </div>
-      );
-      ready = (!(sources.services ?? []).length || Boolean(setup.serviceCardId)) && hasKnowledge(setup, sources);
+    // Every template answers from knowledge: the sector's built-in knowledge
+    // base (on by default) plus any document or link the visitor adds. It is
+    // the whole question for a helpline, and comes first for the others.
+    const knowledge = <KnowledgePanel sector={sector} sources={sources} setup={setup} onSetup={onSetup} compact={job !== "ANSWER"} />;
+    const known = hasKnowledge(setup, sources);
+    let part: React.ReactNode = null;
+    let partReady = true;
+    if (job === "GUIDE") {
+      part = <ServicePicker sources={sources} setup={setup} onSetup={onSetup} />;
+      partReady = !(sources.services ?? []).length || Boolean(setup.serviceCardId);
     } else if (job === "RESOLVE") {
-      body = (
-        <div className="flex flex-col gap-8">
-          <ComplaintPicker sources={sources} setup={setup} onSetup={onSetup} />
-          <KnowledgePanel sector={sector} sources={sources} setup={setup} onSetup={onSetup} compact />
-        </div>
-      );
+      part = <ComplaintPicker sources={sources} setup={setup} onSetup={onSetup} />;
       const offered = (sources.complaints ?? []).length;
-      ready = (!offered || (setup.complaintFlows ?? ["all"]).length > 0) && hasKnowledge(setup, sources);
+      partReady = !offered || (setup.complaintFlows ?? ["all"]).length > 0;
     } else if (job === "INFORM") {
-      body = (
+      part = (
         <div className="flex flex-col gap-5">
           <label className="flex flex-col gap-2 text-[14px] font-semibold">
             Who should hear it, and where?
@@ -805,13 +799,12 @@ export function KnowledgeQuestion({
           </div>
         </div>
       );
-      ready = true;
     } else if (job === "REMIND") {
       const options = [
         { id: "reschedule" as const, title: "Offer a new date", note: "The agent notes a date that suits them." },
         { id: "helpline" as const, title: "Give the helpline", note: sources.helpline ? `${sources.helpline}` : "The department office" },
       ];
-      body = (
+      part = (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {options.map((o) => (
             <button key={o.id} type="button" aria-pressed={setup.ifCantMakeIt === o.id} onClick={() => onSetup({ ifCantMakeIt: o.id })} className={choiceClass(setup.ifCantMakeIt === o.id)}>
@@ -823,12 +816,26 @@ export function KnowledgeQuestion({
           ))}
         </div>
       );
-      ready = true;
-    } else {
+    } else if (job === "COLLECT") {
       const suggested = sources.survey?.questions ?? [];
-      body = <SurveyEditor setup={setup} onSetup={onSetup} suggested={suggested} />;
-      ready = (setup.surveyQuestions ?? suggested).some((q) => q.trim());
+      part = <SurveyEditor setup={setup} onSetup={onSetup} suggested={suggested} />;
+      partReady = (setup.surveyQuestions ?? suggested).some((q) => q.trim());
     }
+    body = part ? (
+      <div className="flex flex-col gap-10">
+        <section aria-label="What it can answer from" className="flex flex-col gap-3">
+          <Eyebrow>What it can answer from</Eyebrow>
+          {knowledge}
+        </section>
+        <section aria-label={COPY[job].q2Part ?? template.q2} className="flex flex-col gap-3 border-t border-v-line pt-8">
+          <Eyebrow>{COPY[job].q2Part ?? template.q2}</Eyebrow>
+          {part}
+        </section>
+      </div>
+    ) : (
+      knowledge
+    );
+    ready = known && partReady;
   }
 
   return (
