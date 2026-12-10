@@ -608,8 +608,11 @@ class AgentTelephonyAttachment(BaseModel):
     """Provider application attachment (null until telephony slice)."""
 
     provider: str
-    application_id: str
-    answer_url: str
+    # Optional: agents from the public builder (and older agents) can carry a
+    # telephony record with only the provider. A required field here makes GET
+    # /agents/{id} return 500, and the runtime then hangs up the call on answer.
+    application_id: Optional[str] = None
+    answer_url: Optional[str] = None
     # Optional for agents provisioned before hangup URLs were always set.
     hangup_url: Optional[str] = None
 
