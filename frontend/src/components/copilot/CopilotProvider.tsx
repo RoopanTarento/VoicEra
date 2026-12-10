@@ -56,6 +56,10 @@ function derivePageContext(pathname: string | null): CopilotPageContext {
   };
 }
 
+/** The floating Agent Builder button (bottom right) and its panel. Off: the
+ * sandbox keeps its pages clear; turn on to bring the assistant back. */
+const SHOW_FLOATING_BUILDER = false;
+
 export function CopilotProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // The copilot is the Agent Builder's assistant: Super admin and Admin only.
@@ -91,7 +95,7 @@ export function CopilotProvider({ children }: { children: ReactNode }) {
   return (
     <CopilotUiContext.Provider value={value}>
       {children}
-      {canUseCopilot ? (
+      {SHOW_FLOATING_BUILDER && canUseCopilot ? (
         <>
           <CopilotLauncher open={open} onToggle={value.toggle} />
           <CopilotPanel open={open} onClose={value.hide} pageContext={pageContext} />

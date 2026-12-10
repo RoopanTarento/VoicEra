@@ -170,10 +170,12 @@ export function PromptComposer({
         e.preventDefault();
         if (canSend) onSubmit();
       }}
-      className={`overflow-hidden rounded-[24px] transition-shadow focus-within:shadow-[0_0_0_4px_rgba(31,78,232,.10),0_18px_44px_-22px_rgba(31,78,232,.4)] ${
+      className={`overflow-hidden bg-white transition-[box-shadow,border-color] focus-within:shadow-[0_0_0_4px_rgba(31,78,232,.08),0_18px_40px_-24px_rgba(31,78,232,.45)] ${
+        expanded ? "rounded-[28px]" : "rounded-full"
+      } ${
         beam
-          ? "border border-v-accent/25 bg-white shadow-[0_0_0_6px_rgba(31,78,232,.06),0_28px_56px_-30px_rgba(31,78,232,.6)] focus-within:border-v-accent/60"
-          : "border border-v-line-strong bg-white focus-within:border-v-accent"
+          ? "border border-v-accent/20 shadow-[0_1px_2px_rgba(16,24,40,.05),0_18px_40px_-24px_rgba(31,78,232,.45)] focus-within:border-v-accent/45"
+          : "border border-v-line-strong focus-within:border-v-accent"
       }`}
     >
       {attachments.length ? (
@@ -205,7 +207,7 @@ export function PromptComposer({
         </ul>
       ) : null}
 
-      <div className={`flex items-end gap-3 pl-5 pr-2.5 sm:pl-6 ${expanded ? "pb-1 pt-3 sm:pt-3.5" : "py-2.5"}`}>
+      <div className={`flex items-end gap-3 ${expanded ? "pb-1 pl-5 pr-2.5 pt-3 sm:pl-6 sm:pt-3.5" : "py-2 pl-6 pr-2 sm:pl-7"}`}>
         {sentence ? (
           <div className="min-w-0 flex-1 py-1 pr-2">
             <p className="m-0 text-[15px] leading-[1.7] tracking-[-.005em] text-v-fg sm:text-[16px]">
