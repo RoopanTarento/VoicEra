@@ -5,7 +5,7 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { VoicePipeline } from "@/components/try/VoicePipeline";
 import { SiteFooter } from "@/components/try/SiteFooter";
 import { CyclingPhrase, useReducedMotion } from "@/components/try/CyclingPhrase";
-import { HeroLine, TemplateGlyph } from "@/components/try/LandingVisuals";
+import { HeroLine, TemplateScene } from "@/components/try/LandingVisuals";
 import { PromptComposer, type ComposerMode } from "@/components/try/PromptComposer";
 import { canCall, type DemoTemplate, type TryLanguage } from "@/lib/api/try-agent";
 import { CARD_PROMPT, JOB_PHRASE, LANDING_PROMPTS, WHEN_OPTIONS, fillPrompt, promptById, type SlotKind } from "@/lib/landing-prompts";
@@ -213,7 +213,7 @@ export function Landing({
                 : "border-v-line hover:border-[#8fa8ff] hover:shadow-[0_12px_28px_-18px_rgba(31,78,232,.35)]"
             }`}
           >
-            <TemplateGlyph job={t.job} on={on} />
+            <TemplateScene job={t.job} on={on} />
             <span className="flex flex-1 flex-col gap-1.5 px-5 pb-4 pt-4">
               <span className="text-[16.5px] font-semibold leading-snug tracking-tight">{t.name}</span>
               <span className="text-[13.5px] leading-relaxed text-v-muted-2">{t.description}</span>
