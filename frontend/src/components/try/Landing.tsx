@@ -5,7 +5,7 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { VoicePipeline } from "@/components/try/VoicePipeline";
 import { SiteFooter } from "@/components/try/SiteFooter";
 import { CyclingPhrase, useReducedMotion } from "@/components/try/CyclingPhrase";
-import { HeroLine, TemplateScene } from "@/components/try/LandingVisuals";
+import { SignalArcs, TemplateScene } from "@/components/try/LandingVisuals";
 import { PromptComposer, type ComposerMode } from "@/components/try/PromptComposer";
 import { canCall, type DemoTemplate, type TryLanguage } from "@/lib/api/try-agent";
 import { CARD_PROMPT, JOB_PHRASE, LANDING_PROMPTS, WHEN_OPTIONS, fillPrompt, promptById, type SlotKind } from "@/lib/landing-prompts";
@@ -72,7 +72,7 @@ export function Landing({
   const [cardsOpen, setCardsOpen] = useState(workspace);
   const boxRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
-  // Each change (a new phrase, a prompt, a language, the arrow) lifts the hero's line.
+  // Each change (a new phrase, a prompt, a language, the arrow) sends one more signal arc.
   const [pulse, setPulse] = useState(0);
   const lift = useCallback(() => setPulse((p) => p + 1), []);
 
@@ -271,18 +271,8 @@ export function Landing({
 
   return (
     <div className="flex flex-1 flex-col">
-      <section className="relative overflow-hidden border-b border-v-line bg-v-bg">
-        {/* A soft blue glow from the top that breathes, and a fainter one drifting across it. */}
-        <div
-          aria-hidden="true"
-          className="v-glow pointer-events-none absolute left-1/2 top-[-300px] h-[620px] w-[760px] -translate-x-1/2 rounded-full sm:top-[-320px] sm:h-[760px] sm:w-[1180px]"
-        />
-        <div
-          aria-hidden="true"
-          className="v-glow-2 pointer-events-none absolute left-[56%] top-[-200px] h-[420px] w-[520px] rounded-full sm:h-[520px] sm:w-[720px]"
-        />
-
-        <div className="relative mx-auto flex w-full max-w-[1040px] flex-col items-center gap-5 px-4 pt-16 text-center sm:px-6 sm:pt-24">
+      <section className="relative isolate overflow-hidden border-b border-v-line bg-v-bg">
+        <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-col items-center gap-4 px-4 pt-10 text-center sm:px-6 sm:pt-14">
           <span className="v-rise-in inline-flex items-center gap-2 rounded-full border border-v-accent/20 bg-white/75 py-1.5 pl-3 pr-3.5 text-[12.5px] font-semibold text-v-accent-deep backdrop-blur-sm">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-v-accent" />
             Live demo · {callable.length} languages · No sign-up
@@ -298,13 +288,15 @@ export function Landing({
           </p>
         </div>
 
-        {/* The single line runs across the page, through the box. */}
-        <div className="v-rise-in relative mt-10 py-6 sm:mt-12" style={{ animationDelay: "0.06s" }}>
-          <HeroLine pulse={pulse} />
-          <div className="relative mx-auto w-full max-w-[860px] px-4 sm:px-6">{composer}</div>
+        {/* The VoicEra mark's sound arcs rise from the box, behind the headline. */}
+        <div className="v-rise-in relative mt-6 py-5 sm:mt-8" style={{ animationDelay: "0.06s" }}>
+          <div className="relative mx-auto w-full max-w-[680px] px-4 sm:px-6">
+            <SignalArcs pulse={pulse} />
+            <div className="relative z-10">{composer}</div>
+          </div>
         </div>
 
-        <div className="relative mx-auto flex w-full max-w-[1040px] flex-col gap-5 px-4 pb-16 pt-4 sm:px-6">
+        <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-col gap-5 px-4 pb-14 pt-3 sm:px-6">
           {noticeBox}
           {chips}
           <div className="flex justify-center">{cardsToggle}</div>

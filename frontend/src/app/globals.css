@@ -559,34 +559,38 @@ textarea:focus {
 .v-wave > i:nth-child(4) {
   animation-delay: 0.45s;
 }
-/* Landing hero: a soft blue glow from the top that breathes, and a fainter
- * one drifting across it. */
-.v-glow {
-  background: radial-gradient(closest-side, rgba(31, 78, 232, 0.26), rgba(143, 168, 255, 0.2) 45%, rgba(221, 228, 252, 0.16) 70%, rgba(251, 250, 247, 0) 100%);
-  animation: v-glow-breathe 7s ease-in-out infinite;
+/* Landing hero: the VoicEra mark's sound arcs rising from the prompt box.
+ * Only the top of each circle is drawn, so they read as arcs. */
+.v-arc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 90px;
+  height: 90px;
+  border: 2px solid transparent;
+  border-top-color: rgba(31, 78, 232, 0.6);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  animation: v-arc 4.2s cubic-bezier(0.2, 0.6, 0.2, 1) infinite;
 }
-.v-glow-2 {
-  background: radial-gradient(closest-side, rgba(120, 150, 255, 0.24), rgba(251, 250, 247, 0));
-  animation: v-glow-drift 11s ease-in-out infinite;
+.v-arc-once {
+  border-top-color: rgba(31, 78, 232, 0.65);
+  animation: v-arc 2.4s cubic-bezier(0.2, 0.6, 0.2, 1) 1 both;
 }
-@keyframes v-glow-breathe {
-  0%,
+@keyframes v-arc {
+  0% {
+    width: 90px;
+    height: 90px;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
   100% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
-}
-@keyframes v-glow-drift {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  50% {
-    transform: translate(-90px, 22px);
+    width: 1100px;
+    height: 1100px;
+    opacity: 0;
   }
 }
 /* An agent card landing in the workspace (after sign-up). */
@@ -631,6 +635,17 @@ textarea:focus {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .v-arc {
+    animation: none !important;
+    width: 420px;
+    height: 420px;
+    opacity: 0.35;
+  }
+  .v-arc + .v-arc {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
   .v-boot-mark,
   .v-boot-mark-out,
   .v-boot-halo,
@@ -650,9 +665,7 @@ textarea:focus {
   .v-wave > i,
   .v-tray-in,
   .v-land-in,
-  .v-fresh,
-  .v-glow,
-  .v-glow-2 {
+  .v-fresh {
     animation: none !important;
   }
 }

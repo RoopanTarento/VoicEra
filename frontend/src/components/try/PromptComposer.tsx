@@ -99,10 +99,10 @@ export function PromptComposer({
           : "border border-v-line-strong bg-white focus-within:border-v-accent"
       }`}
     >
-      <div className="flex items-end gap-3 py-3 pl-5 pr-3 sm:py-4 sm:pl-7">
+      <div className="flex items-end gap-3 py-2.5 pl-5 pr-2.5 sm:py-3 sm:pl-6">
         {sentence ? (
           <div className="min-w-0 flex-1 py-1">
-            <p className="m-0 text-[17px] leading-[1.75] tracking-[-.005em] text-v-fg sm:text-[19px]">
+            <p className="m-0 text-[15.5px] leading-[1.7] tracking-[-.005em] text-v-fg sm:text-[16.5px]">
               {sentence.map((s, i) =>
                 s.kind === "slot" ? (
                   <button
@@ -147,7 +147,7 @@ export function PromptComposer({
                 }
               }}
               placeholder="Describe what the agent should do"
-              className="max-h-[188px] min-h-[44px] flex-1 resize-none self-center bg-transparent py-2.5 text-[17px] leading-7 text-v-fg outline-none placeholder:text-v-faint sm:text-[18px]"
+              className="max-h-[188px] min-h-[44px] flex-1 resize-none self-center bg-transparent py-2 text-[15.5px] leading-7 text-v-fg outline-none placeholder:text-v-faint sm:text-[16.5px]"
             />
           </>
         )}
@@ -156,7 +156,7 @@ export function PromptComposer({
           disabled={!canSend}
           aria-label={routing ? "Building your agent" : "Build my agent"}
           aria-busy={routing}
-          className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#3f6bee,#1740c4)] text-white shadow-[0_1px_2px_rgba(31,78,232,.4),0_8px_18px_-8px_rgba(31,78,232,.55)] transition-[filter,transform] hover:brightness-110 active:scale-95 disabled:bg-none disabled:bg-[#c8d2f5] disabled:shadow-none"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#3f6bee,#1740c4)] text-white shadow-[0_1px_2px_rgba(31,78,232,.4),0_8px_18px_-8px_rgba(31,78,232,.55)] transition-[filter,transform] hover:brightness-110 active:scale-95 disabled:bg-none disabled:bg-[#c8d2f5] disabled:shadow-none"
         >
           {routing ? (
             <span aria-hidden="true" className="v-wave flex h-[18px] items-center gap-[3px]">

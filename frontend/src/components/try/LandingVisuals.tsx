@@ -1,90 +1,17 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
-import { useReducedMotion } from "@/components/try/CyclingPhrase";
-
-/** The hero's single line: a thin blue line across the page, fading at both
- * ends, that hums like a voice and lifts each time ``pulse`` changes (a new
- * phrase, a language, the arrow). A small light travels along it. Still for
- * visitors who ask for less motion. */
-export function HeroLine({ pulse, strength = 1 }: { pulse: number; strength?: number }) {
-  const reduce = useReducedMotion();
-  const pathRef = useRef<SVGPathElement>(null);
-  const dotRef = useRef<SVGCircleElement>(null);
-  const energy = useRef(0);
-  const id = useId().replace(/:/g, "");
-
-  useEffect(() => {
-    energy.current = Math.max(energy.current, Math.min(2, 0.7 * strength));
-  }, [pulse, strength]);
-
-  useEffect(() => {
-    const path = pathRef.current;
-    const dot = dotRef.current;
-    if (!path || !dot) return;
-    const W = 1200;
-    const MID = 60;
-    const y = (x: number, t: number, a: number) => {
-      const env = Math.pow(Math.sin((Math.PI * x) / W), 1.4);
-      return MID + env * a * (Math.sin(x / 62 - t * 3.1) * 0.65 + Math.sin(x / 27 + t * 1.6) * 0.35);
-    };
-    if (reduce) {
-      path.setAttribute("d", `M0 ${MID} L${W} ${MID}`);
-      dot.setAttribute("opacity", "0");
-      return;
-    }
-    let frame = 0;
-    let pos = 0;
-    const start = performance.now();
-    const draw = (now: number) => {
-      const t = (now - start) / 1000;
-      energy.current *= 0.975;
-      const a = 6 + 30 * energy.current;
-      let d = "";
-      for (let x = 0; x <= W; x += 8) d += `${x ? " L" : "M"}${x} ${y(x, t, a).toFixed(1)}`;
-      path.setAttribute("d", d);
-      pos = (pos + 2.6 + 7 * energy.current) % (W + 120);
-      const px = pos - 60;
-      dot.setAttribute("cx", px.toFixed(1));
-      dot.setAttribute("cy", y(Math.max(0, Math.min(W, px)), t, a).toFixed(1));
-      frame = requestAnimationFrame(draw);
-    };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
-  }, [reduce]);
-
+/** The hero's signal: the sound arcs from the VoicEra mark rise softly from
+ * the prompt box and fade, one every 1.4 s. Each ``pulse`` (a new phrase, a
+ * prompt, a language, the arrow) sends one more. Visitors who ask for less
+ * motion see one still, faint arc. */
+export function SignalArcs({ pulse }: { pulse: number }) {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 1200 120"
-      preserveAspectRatio="none"
-      className="pointer-events-none absolute inset-x-0 top-1/2 h-[120px] w-full -translate-y-1/2"
-    >
-      <defs>
-        <linearGradient id={`${id}-line`} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#1f4ee8" stopOpacity="0" />
-          <stop offset=".18" stopColor="#8fa8ff" />
-          <stop offset=".5" stopColor="#1f4ee8" />
-          <stop offset=".82" stopColor="#8fa8ff" />
-          <stop offset="1" stopColor="#1f4ee8" stopOpacity="0" />
-        </linearGradient>
-        <radialGradient id={`${id}-dot`}>
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset=".35" stopColor="#8fa8ff" />
-          <stop offset="1" stopColor="#1f4ee8" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <path
-        ref={pathRef}
-        d="M0 60 L1200 60"
-        fill="none"
-        stroke={`url(#${id}-line)`}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle ref={dotRef} r="10" cx="-60" cy="60" fill={`url(#${id}-dot)`} />
-    </svg>
+    <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-0 w-0">
+      <span className="v-arc" />
+      <span className="v-arc" style={{ animationDelay: "1.4s" }} />
+      <span className="v-arc" style={{ animationDelay: "2.8s" }} />
+      {pulse ? <span key={pulse} className="v-arc v-arc-once" /> : null}
+    </span>
   );
 }
 
