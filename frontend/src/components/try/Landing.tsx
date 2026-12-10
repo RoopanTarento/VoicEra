@@ -1,14 +1,24 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { VoicePipeline } from "@/components/try/VoicePipeline";
 import { SiteFooter } from "@/components/try/SiteFooter";
 import { CyclingPhrase } from "@/components/try/CyclingPhrase";
-import { SignalArcs, TemplateScene } from "@/components/try/LandingVisuals";
+import { SignalArcs } from "@/components/try/LandingVisuals";
 import { PromptComposer, type ComposerMode } from "@/components/try/PromptComposer";
 import { canCall, type AddedSource, type DemoTemplate, type TryLanguage } from "@/lib/api/try-agent";
 import { CARD_PROMPT, JOB_PHRASE, LANDING_PROMPTS, WHEN_OPTIONS, fillPrompt, promptById, type SlotKind } from "@/lib/landing-prompts";
+
+/** A template card's job, in one word. */
+const JOB_WORD: Record<string, string> = {
+  ANSWER: "Answers",
+  INFORM: "Informs",
+  GUIDE: "Guides",
+  REMIND: "Reminds",
+  COLLECT: "Collects",
+  RESOLVE: "Resolves",
+};
 
 /** What the visitor fixed by tapping, sent with the text so the router
  * never has to guess them. */
@@ -190,7 +200,7 @@ export function Landing({
   const noun = workspace ? "package" : "template";
   const templateGrid = (
     <div className="v-tray-in grid grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
-      {templates.map((t) => {
+      {templates.map((t, i) => {
         const ready = Boolean(CARD_PROMPT[t.job]);
         const examples = t.example_uses
           .split(";")
@@ -204,17 +214,25 @@ export function Landing({
             type="button"
             disabled={!ready || routing}
             onClick={() => startFromCard(t.template_id, t.job)}
-            className="group flex flex-col gap-3 rounded-[16px] border border-v-line bg-white p-5 text-left transition-[border-color,box-shadow] duration-200 hover:border-v-accent/45 hover:shadow-[0_10px_26px_-20px_rgba(31,78,232,.45)] focus-visible:border-v-accent focus-visible:shadow-[0_0_0_3px_rgba(31,78,232,.14)] focus-visible:outline-none active:border-v-accent disabled:cursor-not-allowed disabled:opacity-60"
+            className="group flex flex-col overflow-hidden rounded-[16px] border border-v-line bg-white text-left transition-[border-color,box-shadow] duration-200 hover:border-v-accent/45 hover:shadow-[0_10px_26px_-20px_rgba(31,78,232,.45)] focus-visible:border-v-accent focus-visible:shadow-[0_0_0_3px_rgba(31,78,232,.14)] focus-visible:outline-none active:border-v-accent disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <span className="flex items-center gap-3.5">
-              <TemplateScene job={t.job} />
-              <span className="text-[15.5px] font-semibold leading-snug tracking-tight">{t.name}</span>
+            <span className="flex min-h-[88px] items-end gap-2.5 border-b border-v-line/70 px-5 pb-3.5 pt-4">
+              <span
+                aria-hidden="true"
+                className="text-[46px] font-medium leading-[.9] tracking-[-.04em] text-[#dde4fc] transition-colors duration-200 group-hover:text-v-accent group-focus-visible:text-v-accent group-active:text-v-accent"
+              >
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <span className="pb-[3px] text-[19px] font-medium tracking-[-.02em] text-v-fg">{JOB_WORD[t.job] ?? t.job}</span>
             </span>
-            <span className="text-[13.5px] leading-relaxed text-v-muted-2">{t.description}</span>
-            {examples ? <span className="flex-1 text-[12.5px] leading-relaxed text-v-muted">e.g. {examples}</span> : <span className="flex-1" />}
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-v-accent">
-              Start with this {noun}
-              <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" strokeWidth={2.25} />
+            <span className="flex flex-1 flex-col gap-1.5 px-5 pb-4 pt-4">
+              <span className="text-[15.5px] font-semibold leading-snug tracking-tight">{t.name}</span>
+              <span className="text-[13.5px] leading-relaxed text-v-muted-2">{t.description}</span>
+              {examples ? <span className="flex-1 pt-0.5 text-[12.5px] leading-relaxed text-v-muted">e.g. {examples}</span> : <span className="flex-1" />}
+              <span className="mt-2.5 flex items-center gap-1.5 text-[13px] font-semibold text-v-accent">
+                Start with this {noun}
+                <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" strokeWidth={2.25} />
+              </span>
             </span>
           </button>
         );
@@ -276,22 +294,10 @@ export function Landing({
               that <CyclingPhrase pinned={pinnedPhrase} onTick={lift} />.
             </span>
           </h1>
-          <p className="v-rise-in m-0 max-w-[46ch] text-[15px] leading-relaxed text-v-muted-2 sm:text-[16.5px]">
-            Tell it the job, choose a language, and talk to it right here in your browser.
+          <p className="v-rise-in m-0 max-w-[60ch] text-[15px] leading-relaxed text-v-muted-2 sm:text-[16.5px]">
+            <span className="font-semibold text-v-fg sm:block">Ready to talk in under a minute.</span> Give it a purpose, choose your language, and start
+            talking.
           </p>
-          <ul
-            aria-label="About this demo"
-            className="v-rise-in m-0 flex list-none flex-wrap justify-center gap-x-5 gap-y-1.5 p-0 text-[13px] font-medium text-v-fg/80"
-          >
-            {[`Ready in under a minute`, `${callable.length} languages`, `No sign-up`].map((item) => (
-              <li key={item} className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="flex size-4 items-center justify-center rounded-full bg-v-accent/10 text-v-accent">
-                  <Check className="size-2.5" strokeWidth={3.2} />
-                </span>
-                {item}
-              </li>
-            ))}
-          </ul>
         </div>
 
         {/* The VoicEra mark's sound arcs rise from the box, behind the headline. */}
