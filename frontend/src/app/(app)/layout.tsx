@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { WalkthroughProvider } from "@/components/walkthrough";
 import { CopilotProvider } from "@/components/copilot/CopilotProvider";
 import { DemoBanner } from "@/components/DemoBanner";
+import { AppFooter } from "@/components/AppFooter";
 import { AdopterStatusBanner, PermissionsProvider } from "@/components/PermissionsProvider";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -20,7 +21,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   <AppSidebar />
                 </Suspense>
               </div>
-              <main className="min-w-0 flex-1 px-[34px] py-[30px]">{children}</main>
+              <main className="flex min-w-0 flex-1 flex-col px-[34px] pb-6 pt-[30px]">
+                <div className="min-w-0 flex-1">{children}</div>
+                <AppFooter />
+              </main>
             </div>
           </CopilotProvider>
         </WalkthroughProvider>

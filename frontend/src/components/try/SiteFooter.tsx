@@ -7,12 +7,12 @@ const COLUMNS = [
   { title: "VoicEra", links: [SITE_LINKS.website, SITE_LINKS.contact] },
 ];
 
-/** The institutions VoicEra is built with, as on the VoicEra website. */
-const PARTNERS = [
-  { name: "AI4Inclusion", href: "https://ai4inclusion.org/", logo: "/ai4i-logo-white.png", h: "h-9" },
-  { name: "EkStep Foundation", href: "https://ekstep.org/", logo: "/partners/ekstep-white.png", h: "h-6" },
-  { name: "Centre for Open Societal Systems", href: "https://coss.org.in/", logo: "/partners/coss-white.png", h: "h-11" },
-  { name: "IIIT Bangalore", href: "https://www.iiitb.ac.in/", logo: "/partners/iiitb-white.png", h: "h-10" },
+/** The institutions VoicEra is built with, as on the VoicEra website.
+ * AI4Inclusion isn't listed: it appears once, as "An initiative of". */
+export const PARTNERS = [
+  { name: "EkStep Foundation", href: "https://ekstep.org/", logo: "/partners/ekstep-white.png", h: "h-6", app: "h-4" },
+  { name: "Centre for Open Societal Systems", href: "https://coss.org.in/", logo: "/partners/coss-white.png", h: "h-11", app: "h-7" },
+  { name: "IIIT Bangalore", href: "https://www.iiitb.ac.in/", logo: "/partners/iiitb-white.png", h: "h-10", app: "h-6" },
 ];
 
 /** The public pages' footer: the same links as the VoicEra website. */

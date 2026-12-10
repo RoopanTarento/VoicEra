@@ -18,8 +18,7 @@ export function SignalArcs({ pulse }: { pulse: number }) {
 type SceneJob = "ANSWER" | "INFORM" | "GUIDE" | "REMIND" | "COLLECT" | "RESOLVE";
 
 /** The two blues each scene is drawn in. ``paper`` shapes (a phone, a page)
- * stay white; ``solo`` shapes stand on the card's background and swap with it
- * when the card is picked, so the drawing reads on both. */
+ * are white; ``solo`` shapes stand on the tile in solid blue. */
 interface SceneInk {
   paper: string;
   ink: string;
@@ -28,8 +27,7 @@ interface SceneInk {
   soloInk: string;
 }
 
-const INK_OFF: SceneInk = { paper: "#ffffff", ink: "#1f4ee8", soft: "#dde4fc", solo: "#1f4ee8", soloInk: "#ffffff" };
-const INK_ON: SceneInk = { paper: "#ffffff", ink: "#1f4ee8", soft: "#dde4fc", solo: "#ffffff", soloInk: "#1f4ee8" };
+const INK: SceneInk = { paper: "#ffffff", ink: "#1f4ee8", soft: "#c9d5fa", solo: "#1f4ee8", soloInk: "#ffffff" };
 
 /** One small scene per job, in a 104 × 68 frame. */
 function Scene({ job, c }: { job: SceneJob; c: SceneInk }) {
@@ -106,15 +104,17 @@ function Scene({ job, c }: { job: SceneJob; c: SceneInk }) {
   }
 }
 
-/** A template card's header: a small scene drawn in two blues for the
- * template's job (instead of an icon). The card's background turns solid blue,
- * and the drawing swaps to match, when the card is picked. */
-export function TemplateScene({ job, on }: { job: string; on: boolean }) {
+/** A template card's thumbnail: a small scene drawn in two blues for the
+ * template's job, on a pale tile. */
+export function TemplateScene({ job }: { job: string }) {
   const shape = (["ANSWER", "INFORM", "GUIDE", "REMIND", "COLLECT", "RESOLVE"] as const).includes(job as SceneJob) ? (job as SceneJob) : "ANSWER";
   return (
-    <span aria-hidden="true" className={`flex h-[104px] w-full items-center justify-center transition-colors duration-200 ${on ? "bg-v-accent" : "bg-v-pale"}`}>
-      <svg viewBox="0 0 104 68" width="124" height="81" className="transition-transform duration-200 group-hover:scale-[1.04]">
-        <Scene job={shape} c={on ? INK_ON : INK_OFF} />
+    <span
+      aria-hidden="true"
+      className="flex h-[46px] w-[64px] shrink-0 items-center justify-center rounded-[12px] bg-v-pale transition-colors duration-200 group-hover:bg-v-blue-soft"
+    >
+      <svg viewBox="0 0 104 68" width="56" height="37" className="transition-transform duration-200 group-hover:scale-[1.06]">
+        <Scene job={shape} c={INK} />
       </svg>
     </span>
   );

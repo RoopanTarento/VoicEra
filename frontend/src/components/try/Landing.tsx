@@ -1,16 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { useCallback, useState } from "react";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { VoicePipeline } from "@/components/try/VoicePipeline";
 import { SiteFooter } from "@/components/try/SiteFooter";
-import { CyclingPhrase, useReducedMotion } from "@/components/try/CyclingPhrase";
+import { CyclingPhrase } from "@/components/try/CyclingPhrase";
 import { SignalArcs, TemplateScene } from "@/components/try/LandingVisuals";
 import { PromptComposer, type ComposerMode } from "@/components/try/PromptComposer";
-import { canCall, type DemoTemplate, type TryLanguage } from "@/lib/api/try-agent";
+import { canCall, type AddedSource, type DemoTemplate, type TryLanguage } from "@/lib/api/try-agent";
 import { CARD_PROMPT, JOB_PHRASE, LANDING_PROMPTS, WHEN_OPTIONS, fillPrompt, promptById, type SlotKind } from "@/lib/landing-prompts";
-
-const FIRST_PROMPT = "health";
 
 /** What the visitor fixed by tapping, sent with the text so the router
  * never has to guess them. */
@@ -21,12 +19,12 @@ export interface BuildPins {
   templateId: string | null;
 }
 
-/** The builder's first screen: one prompt box. A ready-made prompt fills it,
- * with the language (and timing) as highlighted words to change in place; the
- * visitor can also edit the text or type their own. The arrow sends it to the
- * router, which picks the template and asks only what's missing. The six
- * capsules and the template cards (under "Customise your templates") fill the
- * box; they don't skip ahead.
+/** The builder's first screen: one prompt box, empty until the visitor types,
+ * speaks or taps a capsule. A capsule fills it with a ready-made prompt whose
+ * language (and timing) are highlighted words to change in place. The arrow
+ * sends it to the router, which picks the template and asks only what's
+ * missing. A template card (under "Customise your templates") skips the box:
+ * it starts that template's set-up straight away.
  *
  * ``workspace`` is the Package Builder inside the sandbox: the same box,
  * capsules and cards, without the hero, the pipeline and the footer. */
@@ -39,6 +37,8 @@ export function Landing({
   onBuild,
   routing,
   notice,
+  attachments,
+  onAttachments,
   workspace = false,
 }: {
   templates: DemoTemplate[];
@@ -47,9 +47,12 @@ export function Landing({
   defaultLanguage: string | null;
   description: string;
   onDescription: (text: string) => void;
-  onBuild: (pins: BuildPins) => void;
+  /** ``text`` is sent instead of the box's text (a template card). */
+  onBuild: (pins: BuildPins, text?: string) => void;
   routing: boolean;
   notice: string;
+  attachments: AddedSource[];
+  onAttachments: (next: AddedSource[]) => void;
   workspace?: boolean;
 }) {
   // The languages a test call works in on this server; if none says so (a
@@ -58,10 +61,10 @@ export function Landing({
   const callable = ready.length ? ready : languages;
   const firstLanguage = callable.find((l) => l.code === defaultLanguage)?.code ?? callable[0]?.code ?? null;
 
-  // Coming back to this screen with text already typed (e.g. the router
-  // couldn't use it) keeps that text; otherwise the first prompt is shown.
-  const [mode, setMode] = useState<ComposerMode>(description.trim() ? "text" : "sentence");
-  const [active, setActive] = useState<string | null>(description.trim() ? null : FIRST_PROMPT);
+  // The box starts empty; coming back with text typed (e.g. the router
+  // couldn't use it) keeps that text.
+  const [mode, setMode] = useState<ComposerMode>("text");
+  const [active, setActive] = useState<string | null>(null);
   const [language, setLanguage] = useState<string | null>(firstLanguage);
   const [when, setWhen] = useState<string>(WHEN_OPTIONS[0]);
   const [openSlot, setOpenSlot] = useState<SlotKind | null>(null);
@@ -70,8 +73,6 @@ export function Landing({
   // The headline keeps cycling until the visitor picks something.
   const [touched, setTouched] = useState(false);
   const [cardsOpen, setCardsOpen] = useState(workspace);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion();
   // Each change (a new phrase, a prompt, a language, the arrow) sends one more signal arc.
   const [pulse, setPulse] = useState(0);
   const lift = useCallback(() => setPulse((p) => p + 1), []);
@@ -85,20 +86,16 @@ export function Landing({
     if (p) onDescription(fillPrompt(p.text, { lang: languageName(lang), when: timing }));
   };
 
-  // The first prompt goes in the box once, on arrival.
-  useEffect(() => {
-    if (mode === "sentence" && active && !description.trim()) fill(active, language, when);
-    // Only on arrival: later changes go through the handlers below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // A template card is further down the page: bring the box it just filled into view.
-  const pickFromCard = (promptId: string) => {
-    pick(promptId);
-    boxRef.current?.scrollIntoView({
-      behavior: reduceMotion ? "auto" : "smooth",
-      block: "center",
-    });
+  // A template card starts that template at once, in the language picked so
+  // far (the language question still lets the visitor change it).
+  const startFromCard = (templateId: string, job: string) => {
+    const p = promptById(CARD_PROMPT[job] ?? "");
+    if (!p || routing) return;
+    const chosen = (mode === "sentence" ? language : textLanguage) ?? firstLanguage;
+    const text = fillPrompt(p.text, { lang: languageName(chosen), when });
+    onDescription(text);
+    lift();
+    onBuild({ language: mode === "sentence" || textLanguage ? chosen : null, templateId }, text);
   };
 
   const pick = (promptId: string) => {
@@ -144,7 +141,7 @@ export function Landing({
   };
 
   const composer = (
-    <div ref={boxRef}>
+    <div>
       <PromptComposer
         mode={sentenceMode ? "sentence" : "text"}
         promptText={sentenceMode && prompt ? prompt.text : null}
@@ -161,6 +158,8 @@ export function Landing({
         onSubmit={submit}
         canSend={canSend}
         routing={routing}
+        attachments={attachments}
+        onAttachments={onAttachments}
         beam={!workspace}
       />
     </div>
@@ -176,7 +175,7 @@ export function Landing({
             type="button"
             aria-pressed={on}
             onClick={() => pick(p.id)}
-            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-[14px] transition-[background-color,border-color,color] ${
+            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-[13.5px] transition-[background-color,border-color,color] ${
               on ? "border-v-fg bg-v-fg font-semibold text-white" : "border-v-line bg-white/85 text-v-fg backdrop-blur-sm hover:border-v-accent/40"
             }`}
           >
@@ -192,8 +191,7 @@ export function Landing({
   const templateGrid = (
     <div className="v-tray-in grid grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-3">
       {templates.map((t) => {
-        const promptId = CARD_PROMPT[t.job];
-        const on = sentenceMode && Boolean(prompt) && prompt?.job === t.job;
+        const ready = Boolean(CARD_PROMPT[t.job]);
         const examples = t.example_uses
           .split(";")
           .map((s) => s.trim())
@@ -204,27 +202,19 @@ export function Landing({
           <button
             key={t.template_id}
             type="button"
-            aria-pressed={on}
-            disabled={!promptId}
-            onClick={() => promptId && pickFromCard(promptId)}
-            className={`group flex flex-col overflow-hidden rounded-[16px] border bg-white text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 ${
-              on
-                ? "border-v-accent shadow-[0_0_0_3px_rgba(31,78,232,.12),0_14px_32px_-20px_rgba(31,78,232,.5)]"
-                : "border-v-line hover:border-[#8fa8ff] hover:shadow-[0_12px_28px_-18px_rgba(31,78,232,.35)]"
-            }`}
+            disabled={!ready || routing}
+            onClick={() => startFromCard(t.template_id, t.job)}
+            className="group flex flex-col gap-3 rounded-[16px] border border-v-line bg-white p-5 text-left transition-[border-color,box-shadow] duration-200 hover:border-v-accent/45 hover:shadow-[0_10px_26px_-20px_rgba(31,78,232,.45)] focus-visible:border-v-accent focus-visible:shadow-[0_0_0_3px_rgba(31,78,232,.14)] focus-visible:outline-none active:border-v-accent disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <TemplateScene job={t.job} on={on} />
-            <span className="flex flex-1 flex-col gap-1.5 px-5 pb-4 pt-4">
-              <span className="text-[16.5px] font-semibold leading-snug tracking-tight">{t.name}</span>
-              <span className="text-[13.5px] leading-relaxed text-v-muted-2">{t.description}</span>
-              {examples ? <span className="flex-1 pt-1 text-[13px] leading-relaxed text-v-accent">For example: {examples}</span> : null}
-              <span className="mt-3 flex w-full items-center justify-between gap-3 border-t border-v-line pt-3 text-[13px] font-semibold text-v-fg">
-                {on ? `In the box above` : `Use this ${noun}`}
-                <ArrowRight
-                  className="size-4 shrink-0 text-v-muted transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-v-accent"
-                  strokeWidth={2}
-                />
-              </span>
+            <span className="flex items-center gap-3.5">
+              <TemplateScene job={t.job} />
+              <span className="text-[15.5px] font-semibold leading-snug tracking-tight">{t.name}</span>
+            </span>
+            <span className="text-[13.5px] leading-relaxed text-v-muted-2">{t.description}</span>
+            {examples ? <span className="flex-1 text-[12.5px] leading-relaxed text-v-muted">e.g. {examples}</span> : <span className="flex-1" />}
+            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-v-accent">
+              Start with this {noun}
+              <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" strokeWidth={2.25} />
             </span>
           </button>
         );
@@ -271,25 +261,41 @@ export function Landing({
 
   return (
     <div className="flex flex-1 flex-col">
-      <section className="relative isolate overflow-hidden border-b border-v-line bg-v-bg">
-        <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-col items-center gap-4 px-4 pt-10 text-center sm:px-6 sm:pt-14">
-          <span className="v-rise-in inline-flex items-center gap-2 rounded-full border border-v-accent/20 bg-white/75 py-1.5 pl-3 pr-3.5 text-[12.5px] font-semibold text-v-accent-deep backdrop-blur-sm">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-v-accent" />
-            Live demo · {callable.length} languages · No sign-up
+      <section className="v-hero-bg relative isolate overflow-hidden border-b border-v-line">
+        <div className="relative z-10 mx-auto flex w-full max-w-[1040px] flex-col items-center gap-4 px-4 pt-9 text-center sm:px-6 sm:pt-12">
+          <span className="v-rise-in inline-flex items-center gap-2 rounded-full border border-v-line bg-white/80 py-1 pl-2.5 pr-3 text-[12px] font-semibold text-v-fg backdrop-blur-sm">
+            <span aria-hidden="true" className="relative flex size-2">
+              <span className="absolute inline-flex size-full rounded-full bg-v-success opacity-60 motion-safe:animate-ping" />
+              <span className="relative inline-flex size-2 rounded-full bg-v-success" />
+            </span>
+            Live demo
           </span>
-          <h1 className="v-rise-in m-0 text-[34px] font-bold leading-[1.1] tracking-[-1.1px] sm:text-[50px] sm:tracking-[-1.8px] lg:text-[60px] lg:tracking-[-2.2px]">
+          <h1 className="v-rise-in m-0 text-[31px] font-bold leading-[1.1] tracking-[-1px] sm:text-[45px] sm:tracking-[-1.6px] lg:text-[54px] lg:tracking-[-2px]">
             <span className="block">Build a voice agent</span>
             <span className="block lg:whitespace-nowrap">
               that <CyclingPhrase pinned={pinnedPhrase} onTick={lift} />.
             </span>
           </h1>
-          <p className="v-rise-in m-0 max-w-[54ch] text-[16px] leading-relaxed text-v-muted-2 sm:text-[18px]">
-            Ready in under a minute. Say what it should do, pick a language and talk to it right in your browser.
+          <p className="v-rise-in m-0 max-w-[46ch] text-[15px] leading-relaxed text-v-muted-2 sm:text-[16.5px]">
+            Tell it the job, choose a language, and talk to it right here in your browser.
           </p>
+          <ul
+            aria-label="About this demo"
+            className="v-rise-in m-0 flex list-none flex-wrap justify-center gap-x-5 gap-y-1.5 p-0 text-[13px] font-medium text-v-fg/80"
+          >
+            {[`Ready in under a minute`, `${callable.length} languages`, `No sign-up`].map((item) => (
+              <li key={item} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="flex size-4 items-center justify-center rounded-full bg-v-accent/10 text-v-accent">
+                  <Check className="size-2.5" strokeWidth={3.2} />
+                </span>
+                {item}
+              </li>
+            ))}
+          </ul>
         </div>
 
         {/* The VoicEra mark's sound arcs rise from the box, behind the headline. */}
-        <div className="v-rise-in relative mt-6 py-5 sm:mt-8" style={{ animationDelay: "0.06s" }}>
+        <div className="v-rise-in relative mt-4 py-5 sm:mt-6" style={{ animationDelay: "0.06s" }}>
           <div className="relative mx-auto w-full max-w-[680px] px-4 sm:px-6">
             <SignalArcs pulse={pulse} />
             <div className="relative z-10">{composer}</div>

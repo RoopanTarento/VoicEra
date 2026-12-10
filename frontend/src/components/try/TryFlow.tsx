@@ -45,6 +45,7 @@ import {
   saveTriedAgent,
   startPhoneCall,
   translateLines,
+  type AddedSource,
   type DemoSources,
   type PhoneCallStarted,
   type TryAllowance,
@@ -113,6 +114,8 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   const [catalogue, setCatalogue] = useState<TryCatalogue | null>(null);
   const [loadError, setLoadError] = useState("");
   const [description, setDescription] = useState("");
+  // Documents and links attached in the prompt box; they become Q2's own knowledge.
+  const [attachments, setAttachments] = useState<AddedSource[]>([]);
   const [prompt, setPrompt] = useState<string | null>(null);
   const [routing, setRouting] = useState(false);
   // The prompt's set-up, shown step by step before the questions.
@@ -248,6 +251,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     setPhoneOutcome(null);
     setPrompt(null);
     setDescription("");
+    setAttachments([]);
     setRouteNotice("");
     setStartError("");
     setTriedOnce(false);
@@ -259,9 +263,9 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   /** Send the box text to the router. What the visitor fixed by tapping (the
    * language, and the template of a ready-made prompt) is used as given; the
    * router fills in the rest. A refusal from the router always stands. */
-  async function routeAndStart(pins: BuildPins = { language: null, templateId: null }) {
-    if (!catalogue || !description.trim()) return;
-    const text = description.trim();
+  async function routeAndStart(pins: BuildPins = { language: null, templateId: null }, given?: string) {
+    const text = (given ?? description).trim();
+    if (!catalogue || !text) return;
     setRouting(true);
     setRouteNotice("");
     setPrompt(text);
@@ -281,7 +285,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       const templateId = pins.templateId && catalogue.templates.some((t) => t.template_id === pins.templateId) ? pins.templateId : r.template_id;
       const pinnedLanguage = pins.language ? defaultLanguage(catalogue, pins.language) : null;
       const language = pinnedLanguage ?? defaultLanguage(catalogue, r.language);
-      setSetup({ ...newSetup(templateId), sectorId, topic: r.topic, language });
+      setSetup({ ...newSetup(templateId), sectorId, topic: r.topic, language, added: attachments });
       // Only what the prompt didn't answer is asked: the router's ask_next
       // decides which question opens; Q2 is always shown once there is a
       // sector, so the visitor sees what the agent will know.
@@ -555,9 +559,11 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         defaultLanguage={catalogue.demo_language}
         description={description}
         onDescription={setDescription}
-        onBuild={(pins) => void routeAndStart(pins)}
+        onBuild={(pins, text) => void routeAndStart(pins, text)}
         routing={routing}
         notice={routeNotice}
+        attachments={attachments}
+        onAttachments={setAttachments}
         workspace={workspace}
       />
     );
