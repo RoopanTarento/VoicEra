@@ -303,22 +303,30 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     // The chat opens at once: the set-up animates while the router works.
     setStage("orchestrating");
     try {
-      const r = await routeDescription(text);
-      if (!r.template_id) {
+      const pinnedTemplate = pins.templateId && catalogue.templates.some((t) => t.template_id === pins.templateId) ? pins.templateId : null;
+      const pinnedSector = pins.sectorId && catalogue.sectors.some((x) => x.sector_id === pins.sectorId) ? pins.sectorId : null;
+      // A capsule whose template and department both exist here needs no router.
+      const r = pins.direct && pinnedTemplate && pinnedSector ? null : await routeDescription(text);
+      if (r && !r.template_id) {
         setPrompt(null);
         setStage("landing");
         setRouteNotice(r.reason || "That isn't something a public-service agent can do. Try describing it differently, or pick a template.");
         return;
       }
-      const pinnedSector = pins.sectorId && catalogue.sectors.some((x) => x.sector_id === pins.sectorId) ? pins.sectorId : null;
-      const sectorId = pinnedSector ?? r.sector_id;
-      const templateId = pins.templateId && catalogue.templates.some((t) => t.template_id === pins.templateId) ? pins.templateId : r.template_id;
-      const pinnedLanguage = pins.language ? defaultLanguage(catalogue, pins.language) : null;
-      const language = pinnedLanguage ?? defaultLanguage(catalogue, r.language);
+      const sectorId = pinnedSector ?? r?.sector_id ?? null;
+      const templateId = pinnedTemplate ?? r?.template_id ?? catalogue.templates[0].template_id;
+      // A capsule keeps the language shown in the box as it is; a typed
+      // prompt's language must be one test calls work in.
+      const pinnedLanguage = !pins.language
+        ? null
+        : pins.direct
+          ? (catalogue.languages.find((l) => l.code === pins.language)?.code ?? null)
+          : defaultLanguage(catalogue, pins.language);
+      const language = pinnedLanguage ?? defaultLanguage(catalogue, r?.language ?? null);
       setSetup({
         ...newSetup(templateId),
         sectorId,
-        topic: r.topic,
+        topic: r?.topic ?? "",
         language,
         added: attachments,
         ...(pins.announcement ? { announcement: pins.announcement } : {}),
@@ -328,7 +336,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       // ask_next decides which question opens; Q2 is always shown once there
       // is a sector, so the visitor sees what the agent will know.
       const direct = Boolean(pins.direct && sectorId && language);
-      const next: Stage = direct ? "creating" : !sectorId ? "q1" : r.ask_next === "q3" && !pinnedLanguage ? "q3" : "q2";
+      const next: Stage = direct ? "creating" : !sectorId ? "q1" : r?.ask_next === "q3" && !pinnedLanguage ? "q3" : "q2";
       if (direct) {
         setDelivery("browser");
         setPhoneBlocked(false);
@@ -341,7 +349,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       setOrchestrated({
         template: catalogue.templates.find((t) => t.template_id === templateId)?.name ?? "A ready-made template",
         sector: catalogue.sectors.find((x) => x.sector_id === sectorId)?.name ?? null,
-        language: language && (pinnedLanguage || language === r.language) ? (catalogue.languages.find((l) => l.code === language)?.name ?? null) : null,
+        language: language && (pinnedLanguage || language === r?.language) ? (catalogue.languages.find((l) => l.code === language)?.name ?? null) : null,
         remaining: direct ? 0 : 5 - (QUESTION_INDEX[next] ?? 1),
       });
     } catch (err) {
