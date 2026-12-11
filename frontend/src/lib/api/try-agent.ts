@@ -184,9 +184,7 @@ export interface TryPrepared {
 
 /** What a signed-out visitor has left on the public builder (the server enforces it). */
 export interface TryAllowance {
-  /** ``limit`` and ``left`` are null when the server sets no browser limit
-   * (TRY_BROWSER_TRIES=0 and TRY_BROWSER_TRIES_PER_IP=0, e.g. while testing). */
-  browser: { limit: number | null; used: number; left: number | null; resets_at: string | null };
+  browser: { limit: number; used: number; left: number; resets_at: string | null };
   phone: { limit: number; used: number; left: number; retries_left: number };
 }
 

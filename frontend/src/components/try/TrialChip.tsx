@@ -6,19 +6,8 @@ import { ArrowRight, Monitor, Smartphone } from "lucide-react";
 import { untilLabel } from "@/components/try/TrialUsage";
 import type { TryAllowance } from "@/lib/api/try-agent";
 
-/** Above this many, a count reads better than a row of bars. */
-const MAX_TICKS = 6;
-
-/** One small bar per free try: blue while it's still there, grey once used.
- * No limit, or a large one, shows as words instead. */
-function Ticks({ left, limit, size = "sm" }: { left: number | null; limit: number | null; size?: "sm" | "md" }) {
-  if (limit === null || left === null || limit > MAX_TICKS) {
-    return (
-      <span className={`tabular-nums text-v-muted-2 ${size === "sm" ? "text-[12px]" : "text-[12.5px]"}`} aria-hidden="true">
-        {limit === null || left === null ? "No limit" : `${left} left`}
-      </span>
-    );
-  }
+/** One small bar per free try: blue while it's still there, grey once used. */
+function Ticks({ left, limit, size = "sm" }: { left: number; limit: number; size?: "sm" | "md" }) {
   const dims = size === "sm" ? "h-[10px] w-[5px] rounded-[1.5px]" : "h-[16px] w-[7px] rounded-[2px]";
   return (
     <span className={`flex items-center ${size === "sm" ? "gap-[2.5px]" : "gap-[3px]"}`} aria-hidden="true">
@@ -56,7 +45,7 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
       key: "browser",
       icon: Monitor,
       label: "Browser tests",
-      note: browser.left === null || browser.left > 0 ? "Talk to your agent in this tab" : `More in ${untilLabel(browser.resets_at)}`,
+      note: browser.left > 0 ? "Talk to your agent in this tab" : `More in ${untilLabel(browser.resets_at)}`,
       left: browser.left,
       limit: browser.limit,
     },
@@ -77,7 +66,7 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Sandbox limits: ${browser.limit === null ? "no limit on" : `${browser.left} of ${browser.limit}`} browser tests and ${phone.left} of ${phone.limit} phone calls left`}
+        aria-label={`Sandbox limits: ${browser.left} of ${browser.limit} browser tests and ${phone.left} of ${phone.limit} phone call left`}
         className={`inline-flex h-9 items-center gap-3 rounded-full border bg-white pl-3.5 pr-3 text-[13px] font-medium text-v-fg transition-[border-color,box-shadow] ${
           open ? "border-v-fg/25 shadow-[0_0_0_3px_rgba(20,22,26,.05)]" : "border-v-line hover:border-v-line-strong"
         }`}
@@ -113,11 +102,13 @@ export function TrialChip({ allowance }: { allowance: TryAllowance }) {
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[13.5px] font-medium text-v-fg">{r.label}</span>
-                  <span className={`truncate text-[12px] ${r.left === null || r.left > 0 ? "text-v-muted" : "text-v-warning-deep"}`}>{r.note}</span>
+                  <span className={`truncate text-[12px] ${r.left > 0 ? "text-v-muted" : "text-v-warning-deep"}`}>{r.note}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
-                  {r.limit !== null && r.limit <= MAX_TICKS ? <Ticks left={r.left} limit={r.limit} size="md" /> : null}
-                  <span className="text-[11.5px] tabular-nums text-v-muted">{r.limit === null ? "No limit" : `${r.left} of ${r.limit} left`}</span>
+                  <Ticks left={r.left} limit={r.limit} size="md" />
+                  <span className="text-[11.5px] tabular-nums text-v-muted">
+                    {r.left} of {r.limit} left
+                  </span>
                 </span>
               </li>
             ))}

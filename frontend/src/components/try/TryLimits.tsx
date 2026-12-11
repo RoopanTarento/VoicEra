@@ -80,7 +80,6 @@ export function PhoneNotAnswered({
   to,
   status,
   retriesLeft,
-  callsLeft = null,
   calling,
   error,
   onCallAgain,
@@ -90,8 +89,6 @@ export function PhoneNotAnswered({
   to: string;
   status: string;
   retriesLeft: number | null;
-  /** Free phone calls still left (1 unless the server allows more). */
-  callsLeft?: number | null;
   calling: boolean;
   error: string;
   onCallAgain: () => void;
@@ -117,7 +114,7 @@ export function PhoneNotAnswered({
         <div className="flex items-center justify-between gap-4 border-y border-v-line bg-v-bg/60 px-7 py-3 text-[13.5px]">
           <span className="font-semibold">Free phone test</span>
           <span className="tabular-nums text-v-muted-2">
-            {callsLeft ?? 1} left{retriesLeft !== null ? ` · ${retriesLeft} ${retriesLeft === 1 ? "retry" : "retries"} left today` : ""}
+            1 left{retriesLeft !== null ? ` · ${retriesLeft} ${retriesLeft === 1 ? "retry" : "retries"} left today` : ""}
           </span>
         </div>
         {error ? <p className="m-0 mx-7 mt-4 rounded-v-md border border-v-danger-line bg-v-danger-pale px-4 py-3 text-[13.5px] text-v-danger">{error}</p> : null}

@@ -964,15 +964,16 @@ export function DeliveryQuestion({
         ? "Your free call is used · sign up free to call again"
         : `Your agent calls your Indian mobile from ${callerId ?? "a VoicEra number"}`;
   const browserLeft = allowance?.browser.left ?? null;
-  // No browser limit on this server (e.g. while testing): no meter.
-  const browserLimit = allowance?.browser.limit ?? null;
   const browserMeter: Meter | null =
-    allowance && !workspace && browserLimit !== null && browserLeft !== null
+    allowance && !workspace
       ? {
           used: allowance.browser.used,
-          limit: browserLimit,
-          label: browserLeft > 0 ? `${browserLeft} of ${browserLimit} browser tests left today` : "Today's browser tests are used · sign up to continue",
-          warn: browserLeft <= 0,
+          limit: allowance.browser.limit,
+          label:
+            allowance.browser.left > 0
+              ? `${allowance.browser.left} of ${allowance.browser.limit} browser tests left today`
+              : "Today's browser tests are used · sign up to continue",
+          warn: allowance.browser.left <= 0,
         }
       : null;
   const phoneMeter: Meter | null =
@@ -980,12 +981,7 @@ export function DeliveryQuestion({
       ? {
           used: allowance.phone.used,
           limit: allowance.phone.limit,
-          label:
-            allowance.phone.left <= 0
-              ? "Free phone test used"
-              : allowance.phone.limit === 1
-                ? "1 free phone test · one per person"
-                : `${allowance.phone.left} of ${allowance.phone.limit} free phone tests left`,
+          label: allowance.phone.left > 0 ? "1 free phone test · one per person" : "Free phone test used",
           warn: allowance.phone.left <= 0,
         }
       : null;

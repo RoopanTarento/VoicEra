@@ -685,7 +685,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         onNext={() => {
           const phone = delivery === "phone" && phoneAvailable;
           if (!phoneAvailable) setDelivery("browser");
-          if (counted && !phone && allowance && allowance.browser.left !== null && allowance.browser.left <= 0) {
+          if (counted && !phone && allowance && allowance.browser.left <= 0) {
             setLimitResetsAt(allowance.browser.resets_at);
             setTrialEnded("browser");
             return;
@@ -782,7 +782,6 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         to={phoneCall?.to ?? "your phone"}
         status={phoneOutcome?.status ?? ""}
         retriesLeft={allowance ? allowance.phone.retries_left : null}
-        callsLeft={allowance ? allowance.phone.left : null}
         calling={starting}
         error={startError}
         onCallAgain={() => (lastPhone ? void startPhone(lastPhone) : setStage("ready"))}
