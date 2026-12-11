@@ -45,7 +45,8 @@ export function PhoneStart({
   /** The free phone call is used (signed out only): offer sign-up instead. */
   blocked: boolean;
   onCall: (phone: string) => void;
-  onBrowser: () => void;
+  /** Left out when a browser test can't be taken (today's are used). */
+  onBrowser?: () => void;
 }) {
   const [phone, setPhone] = useState("+91 ");
   const valid = looksLikePhone(phone);
@@ -69,10 +70,12 @@ export function PhoneStart({
           >
             Sign up free
           </Link>
-          <button type="button" onClick={onBrowser} className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-v-accent hover:text-v-accent-deep">
-            <Monitor className="size-4" strokeWidth={1.9} />
-            Test it in the browser instead
-          </button>
+          {onBrowser ? (
+            <button type="button" onClick={onBrowser} className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-v-accent hover:text-v-accent-deep">
+              <Monitor className="size-4" strokeWidth={1.9} />
+              Test it in the browser instead
+            </button>
+          ) : null}
         </div>
       </div>
     );
@@ -113,10 +116,15 @@ export function PhoneStart({
       <p className="m-0 text-[13.5px] text-v-muted-2">
         {workspace
           ? `We call you from ${callerId ?? "the sandbox number"}. The call counts toward today's test minutes.`
-          : `We call you once, free, from ${callerId ?? "a VoicEra number"}. Your number is used for this call only.`}{" "}
-        <button type="button" onClick={onBrowser} className="font-semibold text-v-accent underline underline-offset-4 hover:text-v-accent-deep">
-          Use the browser instead
-        </button>
+          : `We call you once, free, from ${callerId ?? "a VoicEra number"}. Your number is used for this call only.`}
+        {onBrowser ? (
+          <>
+            {" "}
+            <button type="button" onClick={onBrowser} className="font-semibold text-v-accent underline underline-offset-4 hover:text-v-accent-deep">
+              Use the browser instead
+            </button>
+          </>
+        ) : null}
       </p>
     </form>
   );

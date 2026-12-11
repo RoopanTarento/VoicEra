@@ -159,6 +159,8 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   const [allowance, setAllowance] = useState<TryAllowance | null>(null);
   const [limitResetsAt, setLimitResetsAt] = useState<string | null>(null);
   const [built, setBuilt] = useState<string[]>([]);
+  // How the current agent was built: a phone agent didn't use a browser test.
+  const [builtFor, setBuiltFor] = useState<Delivery>("browser");
 
   // Read after hydration (the server never has a session, nor the query string).
   const signedIn = useSyncExternalStore(noSubscribe, () => Boolean(getSession()), () => false);
@@ -202,6 +204,10 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   const phoneAvailable = Boolean(workspace ? catalogue?.phone?.workspace_available : catalogue?.phone?.available);
   const callerId = (workspace ? catalogue?.phone?.workspace_caller_id : catalogue?.phone?.caller_id) ?? null;
   const onPhone = delivery === "phone" && phoneAvailable;
+  // Signed out with today's browser tests used but the free phone call still
+  // there: the agent is still built, for a phone call.
+  const browserUsed = counted && allowance !== null && allowance.browser.left <= 0;
+  const phoneInstead = browserUsed && phoneAvailable && !freeUsed;
   const switchToBrowser = useCallback(() => {
     setDelivery("browser");
     setPhoneBlocked(false);
@@ -355,7 +361,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
       const direct = Boolean(pins.direct && sectorId && language);
       const next: Stage = direct ? "creating" : !sectorId ? "q1" : r?.ask_next === "q3" && !pinnedLanguage ? "q3" : "q2";
       if (direct) {
-        setDelivery("browser");
+        setDelivery(phoneInstead ? "phone" : "browser");
         setPhoneBlocked(false);
         setEnded(null);
         setEndedOnPhone(false);
@@ -380,6 +386,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
 
   function onCreated(result: CreatedAgent) {
     setCreated(result);
+    setBuiltFor(onPhone ? "phone" : "browser");
     setGreeting(result.agent.greeting);
     setOpening(result.prepared.opening || result.agent.opening);
     setEnglish(result.agent.opening_english);
@@ -395,6 +402,14 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
   }
 
   function onLimit(err: ApiError) {
+    if (err.code === "browser_tries_used" && !onPhone && phoneAvailable && !freeUsed) {
+      // Browser tests are used up, the free phone call isn't: build it for a
+      // phone call instead (the build screen starts again with the new choice).
+      refreshAllowance();
+      setDelivery("phone");
+      setPhoneBlocked(false);
+      return;
+    }
     if (err.code === "browser_tries_used") {
       setLimitResetsAt(typeof err.data?.resets_at === "string" ? err.data.resets_at : null);
       refreshAllowance();
@@ -556,6 +571,13 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         ) : null}
       </div>
     );
+  } else if (browserLeft === 0 && phoneInstead) {
+    summaryActions = (
+      <div className="flex flex-wrap items-center gap-4">
+        <TryAgainButton label="Try again" badge="by phone" onClick={startOver} />
+        <span className="text-[13.5px] text-v-muted-2">Today&apos;s browser tests are used. Your free phone call is still there.</span>
+      </div>
+    );
   } else if (browserLeft === 0) {
     summaryActions = (
       <div className="flex flex-wrap items-center gap-4">
@@ -681,7 +703,10 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         selected={setup.language}
         onChange={(language) => patch({ language })}
         onBack={() => setStage(setup.sectorId ? "q2" : "q1")}
-        onNext={() => setStage(setup.sectorId ? "q4" : "q1")}
+        onNext={() => {
+          if (setup.sectorId && phoneInstead) setDelivery("phone");
+          setStage(setup.sectorId ? "q4" : "q1");
+        }}
       />
     );
   } else if (stage === "q4") {
@@ -755,13 +780,14 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
               starting={starting}
               blocked={counted && (phoneBlocked || freeUsed)}
               onCall={(phone) => void startPhone(phone)}
-              onBrowser={switchToBrowser}
+              onBrowser={browserUsed && builtFor === "phone" ? undefined : switchToBrowser}
             />
           ) : undefined
         }
         extra={workspace ? <SaveToAgents onSave={() => void saveToAgents()} saving={saving} error={saveError} /> : null}
         delivery={onPhone ? "phone" : "browser"}
         phoneOff={!phoneAvailable}
+        browserOff={browserUsed && builtFor === "phone"}
         onDelivery={(d) => {
           if (d === "browser") switchToBrowser();
           else if (phoneAvailable) {

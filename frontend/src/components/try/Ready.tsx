@@ -57,6 +57,7 @@ export function Ready({
   delivery = "browser",
   onDelivery,
   phoneOff = false,
+  browserOff = false,
 }: {
   templateName: string;
   languageName: string;
@@ -83,6 +84,8 @@ export function Ready({
   onDelivery?: (d: "browser" | "phone") => void;
   /** Phone calls aren't set up here: the phone option shows, greyed out. */
   phoneOff?: boolean;
+  /** Today's browser tests are used (this agent was built for a phone call). */
+  browserOff?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(greeting);
@@ -156,7 +159,7 @@ export function Ready({
         </p>
       ) : null}
 
-      {onDelivery ? <DeliverySwitch value={delivery} onChange={onDelivery} disabled={starting || editing} phoneOff={phoneOff} /> : null}
+      {onDelivery ? <DeliverySwitch value={delivery} onChange={onDelivery} disabled={starting || editing} phoneOff={phoneOff} browserOff={browserOff} /> : null}
 
       {callArea ?? (
         <>
@@ -183,12 +186,15 @@ function DeliverySwitch({
   onChange,
   disabled,
   phoneOff,
+  browserOff,
 }: {
   value: "browser" | "phone";
   onChange: (d: "browser" | "phone") => void;
   disabled: boolean;
   phoneOff: boolean;
+  browserOff: boolean;
 }) {
+  const off = (id: "browser" | "phone") => (id === "phone" ? phoneOff : browserOff);
   const options = [
     { id: "browser" as const, label: "In my browser", icon: <Monitor className="size-4" strokeWidth={1.9} /> },
     { id: "phone" as const, label: "On my phone", icon: <Smartphone className="size-4" strokeWidth={1.9} /> },
@@ -205,8 +211,8 @@ function DeliverySwitch({
               type="button"
               role="radio"
               aria-checked={on}
-              disabled={disabled || (o.id === "phone" && phoneOff)}
-              title={o.id === "phone" && phoneOff ? "Phone test calls aren't set up here yet" : undefined}
+              disabled={disabled || off(o.id)}
+              title={off(o.id) ? (o.id === "phone" ? "Phone test calls aren't set up here yet" : "Today's browser tests are used") : undefined}
               onClick={() => onChange(o.id)}
               className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                 on ? "bg-v-fg text-white" : "text-v-muted-2 hover:text-v-fg"
@@ -219,6 +225,9 @@ function DeliverySwitch({
         })}
       </div>
       {phoneOff ? <span className="text-[12.5px] text-v-muted-2">Phone test calls aren&apos;t set up here yet.</span> : null}
+      {browserOff ? (
+        <span className="text-[12.5px] text-v-muted-2">Today&apos;s browser tests are used, so this one calls your phone.</span>
+      ) : null}
     </div>
   );
 }
