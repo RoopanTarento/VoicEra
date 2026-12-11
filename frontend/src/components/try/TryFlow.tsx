@@ -761,17 +761,14 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
         }
         extra={workspace ? <SaveToAgents onSave={() => void saveToAgents()} saving={saving} error={saveError} /> : null}
         delivery={onPhone ? "phone" : "browser"}
-        onDelivery={
-          phoneAvailable
-            ? (d) => {
-                if (d === "browser") switchToBrowser();
-                else {
-                  setDelivery("phone");
-                  setStartError("");
-                }
-              }
-            : undefined
-        }
+        phoneOff={!phoneAvailable}
+        onDelivery={(d) => {
+          if (d === "browser") switchToBrowser();
+          else if (phoneAvailable) {
+            setDelivery("phone");
+            setStartError("");
+          }
+        }}
       />
     );
   } else if (stage === "call" && created && answers) {

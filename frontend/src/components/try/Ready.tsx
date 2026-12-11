@@ -56,6 +56,7 @@ export function Ready({
   extra,
   delivery = "browser",
   onDelivery,
+  phoneOff = false,
 }: {
   templateName: string;
   languageName: string;
@@ -77,9 +78,11 @@ export function Ready({
   startNote?: string;
   /** Below the call: e.g. "Save to Agents" in the sandbox's Package Builder. */
   extra?: React.ReactNode;
-  /** How the test call is taken; the switch shows only when a phone call can be placed. */
+  /** How the test call is taken: browser or phone, chosen right above the call button. */
   delivery?: "browser" | "phone";
   onDelivery?: (d: "browser" | "phone") => void;
+  /** Phone calls aren't set up here: the phone option shows, greyed out. */
+  phoneOff?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(greeting);
@@ -153,7 +156,7 @@ export function Ready({
         </p>
       ) : null}
 
-      {onDelivery ? <DeliverySwitch value={delivery} onChange={onDelivery} disabled={starting || editing} /> : null}
+      {onDelivery ? <DeliverySwitch value={delivery} onChange={onDelivery} disabled={starting || editing} phoneOff={phoneOff} /> : null}
 
       {callArea ?? (
         <>
@@ -175,7 +178,17 @@ export function Ready({
 }
 
 /** Browser or phone for the test call, right above the call button. */
-function DeliverySwitch({ value, onChange, disabled }: { value: "browser" | "phone"; onChange: (d: "browser" | "phone") => void; disabled: boolean }) {
+function DeliverySwitch({
+  value,
+  onChange,
+  disabled,
+  phoneOff,
+}: {
+  value: "browser" | "phone";
+  onChange: (d: "browser" | "phone") => void;
+  disabled: boolean;
+  phoneOff: boolean;
+}) {
   const options = [
     { id: "browser" as const, label: "In my browser", icon: <Monitor className="size-4" strokeWidth={1.9} /> },
     { id: "phone" as const, label: "On my phone", icon: <Smartphone className="size-4" strokeWidth={1.9} /> },
@@ -192,9 +205,10 @@ function DeliverySwitch({ value, onChange, disabled }: { value: "browser" | "pho
               type="button"
               role="radio"
               aria-checked={on}
-              disabled={disabled}
+              disabled={disabled || (o.id === "phone" && phoneOff)}
+              title={o.id === "phone" && phoneOff ? "Phone test calls aren't set up here yet" : undefined}
               onClick={() => onChange(o.id)}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed ${
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                 on ? "bg-v-fg text-white" : "text-v-muted-2 hover:text-v-fg"
               }`}
             >
@@ -204,6 +218,7 @@ function DeliverySwitch({ value, onChange, disabled }: { value: "browser" | "pho
           );
         })}
       </div>
+      {phoneOff ? <span className="text-[12.5px] text-v-muted-2">Phone test calls aren&apos;t set up here yet.</span> : null}
     </div>
   );
 }
