@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.services.demo.states import NATIONAL, has_states, in_reach, resolve_state, row_state, state_display, state_name
+
 MAX_STACK = 3
 MAX_VALUE_CHARS = 200
 
@@ -38,6 +40,10 @@ class Ctx:
     allowed: list[str]
     values: dict[str, str] = field(default_factory=dict)
     session_flows: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # For the caller's-state lines of the state block (v12 knowledge bases).
+    sector_id: str = ""
+    template_id: str = ""
+    org_ids: list[str] = field(default_factory=list)
 
     def flow(self, flow_id: str) -> dict[str, Any]:
         flow = self.session_flows.get(flow_id) or self.snapshot["flows"].get(flow_id)
@@ -46,8 +52,12 @@ class Ctx:
         return flow
 
 
-def new_state(default_flow: str) -> dict[str, Any]:
+def new_state(default_flow: str, caller_state: str | None = None) -> dict[str, Any]:
     return {
+        # The caller's state code once known (v12), or the place they named
+        # when the knowledge base has no rows for it.
+        "caller_state": caller_state,
+        "caller_state_other": None,
         "active_flow": default_flow,
         "step": 1,
         "stack": [],
@@ -91,11 +101,31 @@ def step_view(ctx: Ctx, flow_id: str, number: int) -> dict[str, Any]:
         "question": fill(s["question"], values),
         "answer_type": s["answer_type"],
     }
-    if s.get("if_answer"):
+    if s.get("branches"):
+        # One branch per answer (v12): the server picks the one the answer matches.
+        view["if_answer"] = " | ".join(fill(b["if_answer"], values) for b in s["branches"] if b.get("if_answer"))
+        view["note"] = "Several answers branch here: record the caller's answer in value and set branch_matched true if it matches one of them."
+    elif s.get("if_answer"):
         # The condition is shown so the model can judge the answer; what the
         # branch says comes back from record_slot, so it can't skip the server.
         view["if_answer"] = fill(s["if_answer"], values)
     return view
+
+
+def set_caller_state(ctx: Ctx, state: dict[str, Any], text: Any) -> bool:
+    """Take the caller's state from ``text`` (a code, a state name or a demo
+    city). Returns whether it changed. A place outside the knowledge base's
+    states is kept as words, so the agent gives national answers and says so."""
+    if not has_states(ctx.snapshot):
+        return False
+    code, other = resolve_state(ctx.snapshot, text)
+    if code and code != state.get("caller_state"):
+        state["caller_state"], state["caller_state_other"] = code, None
+        return True
+    if other and not state.get("caller_state") and other != state.get("caller_state_other"):
+        state["caller_state_other"] = other
+        return True
+    return False
 
 
 def card_view(snapshot: dict[str, Any], card_id: str) -> dict[str, Any] | None:
@@ -121,6 +151,12 @@ def start_flow(ctx: Ctx, state: dict[str, Any], flow_id: str) -> dict[str, Any]:
         raise FlowError(f"{flow_id} isn't one of this agent's flows. Use one of: {', '.join(ctx.allowed)}.")
     if flow_id == state.get("active_flow"):
         return {"started": flow_id, "step": step_view(ctx, flow_id, state["step"]), "note": "Already in this flow."}
+    flow = ctx.flow(flow_id)
+    if has_states(ctx.snapshot) and not in_reach(flow, state.get("caller_state")):
+        where = state_name(ctx.snapshot, row_state(flow))
+        if state.get("caller_state"):
+            raise FlowError(f"{flow_id} is only for callers in {where}, and this caller is in {state_name(ctx.snapshot, state['caller_state'])}. Use search_cards instead.")
+        raise FlowError(f"{flow_id} is only for callers in {where}. Ask \"Which state are you in?\" first, then call search_cards with their state.")
     if state.get("active_flow"):
         if len(state["stack"]) >= MAX_STACK:
             raise FlowError("Finish the current flow first.")
@@ -160,7 +196,33 @@ def branch_for(step: dict[str, Any], value: str, model_says: bool) -> bool:
     return bool(model_says)
 
 
-_CARD_REF = re.compile(r"\bK-[A-Z]+-\d+\b(?:\s*\(((?:[^()]|\([^()]*\))*)\))?")
+_CARD_REF = re.compile(r"\bK-[A-Z]+(?:-[A-Z]{2})?-\d+\b(?:\s*\(((?:[^()]|\([^()]*\))*)\))?")
+
+
+def _words(text: str) -> set[str]:
+    return {w[:6] for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 1}
+
+
+def pick_branch(ctx: Ctx, step: dict[str, Any], value: str, model_says: bool) -> dict[str, Any] | None:
+    """For a step with several branches: the branch the answer matches (a state
+    by code, name or city counts), else a catch-all ("Other ...", "any ..."),
+    else None (the step's default applies)."""
+    branches = step.get("branches") or []
+    if not branches or not model_says:
+        return None
+    code, _ = resolve_state(ctx.snapshot, value) if has_states(ctx.snapshot) else (None, None)
+    want = _words(value)
+    best, best_score = None, 0
+    for b in branches:
+        cond = b.get("if_answer") or ""
+        score = len(want & _words(cond))
+        if code and (row_state(b) == code or resolve_state(ctx.snapshot, cond)[0] == code):
+            score += 5
+        if score > best_score:
+            best, best_score = b, score
+    if best is not None:
+        return best
+    return next((b for b in branches if re.match(r"\s*(?:other|any|anything else|else)\b", b.get("if_answer") or "", re.I)), None)
 
 
 def spoken_instruction(text: str) -> str:
@@ -205,10 +267,22 @@ def record_slot(ctx: Ctx, state: dict[str, Any], asks_for: str, value: Any, bran
     step = current or next((s for s in candidates if s["step"] > state["step"]), candidates[0])
 
     state["slots"][key] = _clean_value(value)
-    matched = branch_for(step, state["slots"][key], branch_matched)
-    branch = step.get("then") if matched and step.get("then") else None
-    action = branch or step.get("default_next") or {"text": "end", "cards": [], "end": True}
     result: dict[str, Any] = {"recorded": {key: state["slots"][key]}}
+    if step.get("branches"):
+        chosen = pick_branch(ctx, step, state["slots"][key], branch_matched)
+        matched = chosen is not None
+        branch = chosen.get("then") if chosen else None
+        default = (chosen or step).get("default_next") or step.get("default_next")
+        if chosen and row_state(chosen) != NATIONAL:
+            set_caller_state(ctx, state, row_state(chosen))
+    else:
+        matched = branch_for(step, state["slots"][key], branch_matched)
+        branch = step.get("then") if matched and step.get("then") else None
+        default = step.get("default_next")
+    # "Which state are you in?": the answer is the caller's state.
+    if "state" in key.lower():
+        set_caller_state(ctx, state, state["slots"][key])
+    action = branch or default or {"text": "end", "cards": [], "end": True}
 
     cards = [c for c in (card_view(ctx.snapshot, cid) for cid in action.get("cards", [])) if c]
     result["branch_matched"] = matched
@@ -232,7 +306,7 @@ def record_slot(ctx: Ctx, state: dict[str, Any], asks_for: str, value: Any, bran
                 if s["step"] >= nxt:
                     state["slots"].pop(s["asks_for"], None)
     elif not ends:
-        default = step.get("default_next") or {}
+        default = default or {}
         if default.get("goto") is not None:
             nxt = int(default["goto"])
         else:
@@ -269,6 +343,42 @@ def _end_flow(ctx: Ctx, state: dict[str, Any]) -> dict[str, Any]:
     return {"flow_done": done, "next": "end", "note": "This was the last step. Close the call with a one-sentence recap, then call end_call."}
 
 
+def _caller_state_lines(ctx: Ctx, state: dict[str, Any]) -> list[str]:
+    snap = ctx.snapshot
+    code = state.get("caller_state")
+    if not code:
+        if state.get("caller_state_other"):
+            return [
+                f"Caller's state: {state['caller_state_other']}. There are no cards for it yet: give the national answer and say you "
+                "don't have that state's details yet."
+            ]
+        return ["Caller's state: not known yet. Answer national questions now; ask \"Which state are you in?\" only when the answer differs by state."]
+    lines = [f"Caller's state: {state_display(snap, code)}. Call search_cards with state {code}."]
+    contacts = [
+        c for c in (snap.get("contacts") or {}).values()
+        if row_state(c) == code and c.get("sector_id") in (ctx.sector_id, "ALL")
+    ]
+    if contacts:
+        lines.append(
+            f"Contacts for {state_name(snap, code)}: "
+            + "; ".join(f"{c['name']} · {c['number_or_link']} · {c['when_to_use']} · {c['hours']}" for c in contacts[:8])
+        )
+    if ctx.template_id == "T-CONNECT":
+        orgs = [o for oid, o in (snap.get("organisations") or {}).items() if oid in ctx.org_ids and code in o.get("states_served", [])]
+        lines.append(
+            f"Organisations in {state_name(snap, code)}: "
+            + ("; ".join(f"{o['name']} · {o['org_type']} · {o['how_to_reach']}" for o in orgs) if orgs else "none listed: give the closest option or the state helpline, and call log_gap")
+        )
+    return lines
+
+
+def caller_state_text(ctx: Ctx, state: dict[str, Any]) -> str | None:
+    """The role line's "Caller's state: …" (None for older knowledge bases)."""
+    if not has_states(ctx.snapshot):
+        return None
+    return state_display(ctx.snapshot, state.get("caller_state"), state.get("caller_state_other"))
+
+
 def state_block(ctx: Ctx, state: dict[str, Any]) -> str:
     """The short state the model reads every turn."""
     lines: list[str] = []
@@ -292,6 +402,8 @@ def state_block(ctx: Ctx, state: dict[str, Any]) -> str:
         lines.append("Answers so far: " + "; ".join(f"{k} = {v}" for k, v in state["slots"].items()))
     if state["cards_spoken"]:
         lines.append("Cards used: " + ", ".join(state["cards_spoken"]))
+    if has_states(ctx.snapshot):
+        lines.extend(_caller_state_lines(ctx, state))
     language = ctx.values.get("language")
     if language and language != "English":
         lines.append(

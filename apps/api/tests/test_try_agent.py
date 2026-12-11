@@ -4,6 +4,7 @@ runtime's demo tools, usage caps and saving after sign-in."""
 from __future__ import annotations
 
 import io
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -97,8 +98,8 @@ def _tool(client, prep, call_id, name, **args):
 
 def test_catalogue_lists_templates_sectors_and_twelve_languages(client):
     body = client.get("/api/v1/try/catalogue").json()
-    assert [t["template_id"] for t in body["templates"]] == ["T-ANSWER", "T-COLLECT", "T-GUIDE", "T-INFORM", "T-REMIND", "T-RESOLVE"] or len(body["templates"]) == 6
-    assert len(body["sectors"]) == 12 and body["kb_version"]
+    assert [t["template_id"] for t in body["templates"]] == ["T-ANSWER", "T-INFORM", "T-GUIDE", "T-REMIND", "T-COLLECT", "T-RESOLVE", "T-CONNECT"]
+    assert len(body["sectors"]) == 14 and body["sectors"][0]["sector_id"] == "S-HEALTH" and body["kb_version"]
     codes = [lang["code"] for lang in body["languages"]]
     assert codes[:6] == ["kn", "hi", "en", "mr", "ta", "te"] and len(codes) == 12 and codes[-1] == "as"
     assert body["languages"][-1]["beta"] and body["languages"][0]["native"] == "ಕನ್ನಡ"
@@ -107,12 +108,12 @@ def test_catalogue_lists_templates_sectors_and_twelve_languages(client):
 
 def test_sources_show_the_sector_knowledge_and_flows(client):
     body = client.get("/api/v1/try/sources", params={"template_id": "T-ANSWER", "sector_id": "S-AGRI"}).json()
-    assert body["cards"]["count"] == 21 and len(body["cards"]["preview"]) == 4
-    assert body["cards"]["verified"] + body["cards"]["partly_verified"] == 21
+    assert body["cards"]["count"] == 47 and len(body["cards"]["preview"]) == 4
+    assert body["cards"]["verified"] + body["cards"]["partly_verified"] == 47
     assert [f["flow_id"] for f in body["flows"]][0] == "F-ANSWER" and len(body["flows"]) == 4
     assert body["role"]["you_are"].startswith("Lakshmi")
-    complaints = client.get("/api/v1/try/sources", params={"template_id": "T-RESOLVE", "sector_id": "S-POWER"}).json()["complaints"]
-    assert {c["flow_id"] for c in complaints} == {"F-POWE-OUTAGE", "F-POWE-WATER"} and all(c["goes_to"] for c in complaints)
+    complaints = client.get("/api/v1/try/sources", params={"template_id": "T-RESOLVE", "sector_id": "S-CIVIC"}).json()["complaints"]
+    assert {c["flow_id"] for c in complaints} == {"F-POWE-OUTAGE", "F-POWE-WATER", "F-MUNI-CIVIC", "F-CIVC-IN-POWERCUT"} and all(c["goes_to"] for c in complaints)
     assert client.get("/api/v1/try/sources", params={"template_id": "T-X", "sector_id": "S-AGRI"}).status_code == 400
 
 
@@ -123,7 +124,7 @@ def test_agent_returns_the_greeting_in_language_and_never_the_prompt(client, fak
     body = r.json()
     assert body["greeting"].startswith("ನಮಸ್ಕಾರ") and body["greeting_english"].startswith("Hello, I'm the agriculture helpline")
     assert body["notice"] == "ಇದು ಮಾದರಿ ಮಾಹಿತಿಯೊಂದಿಗೆ AI ಡೆಮೊ ಕರೆ." and body["notice"] in body["opening"]
-    assert body["cards"] == 21 and body["flows"] == 4 and body["stack"]["llm"] == "OpenAI · gpt-4.1"
+    assert body["cards"] == 47 and body["flows"] == 4 and body["stack"]["llm"] == "OpenAI · gpt-4.1"
     assert "system_prompt" not in str(body) and "# Role" not in str(body)
 
 
@@ -160,11 +161,15 @@ def test_prepare_creates_a_hidden_short_lived_demo_agent(client, secure_db, fake
     assert prep["org_id"] == try_agent.PREVIEW_ORG_ID and prep["preview_token"]
     agent = secure_db["Agents"].find_one({"agent_id": prep["agent_id"]})
     config = agent["config"]
-    assert config["demo"]["preview"] and config["demo"]["template_id"] == "T-ANSWER" and config["demo"]["chosen_cards"] == 21
-    assert "K-DISA-10" in config["demo"]["card_ids"]
+    assert config["demo"]["preview"] and config["demo"]["template_id"] == "T-ANSWER" and config["demo"]["chosen_cards"] == 47
+    assert "K-DISA-10" in config["demo"]["card_ids"] and config["demo"]["caller_state"] is None
     assert config["prompts"]["greeting_message"] == prep["opening"] and try_agent.builder.NOTICE in prep["opening"]
     prompt = config["prompts"]["system_prompt"]
-    assert "K-AGRI-02 · Verified · Why didn't my PM-KISAN instalment come?" in prompt and "<state>" in prompt
+    assert "K-AGRI-IN-02 · " in prompt and "<state>" in prompt
+    # The caller's state isn't assumed (not from the language either): national cards only until it is known.
+    assert "for Agriculture services in India. Caller's state: <caller_state>not known yet</caller_state>." in prompt
+    assert not re.search(r"K-AGRI-(?:KA|TN|TS|MH|UP|DL)-\d+ ·", prompt)
+    assert "F-AGRI-CROPLOSS · " in prompt and "(only for callers in Karnataka: know their state first)" in prompt
     assert config["behaviour"]["automatic_call_ending"]["enabled"] is False
     assert agent["try_preview"]["token_hash"] != prep["preview_token"]  # only a hash is stored
     org = secure_db["Organizations"].find_one({"org_id": try_agent.PREVIEW_ORG_ID})
@@ -206,31 +211,40 @@ def test_runtime_tools_drive_the_flow_on_the_server(client, secure_db, fake_llm,
     bad = client.post("/api/v1/try/runtime/tool", json={"org_id": prep["org_id"], "agent_id": prep["agent_id"], "call_id": call_id, "name": "get_card"})
     assert bad.status_code == 401
 
-    found = _tool(client, prep, call_id, "search_cards", query="PM-KISAN instalment stopped")
-    assert found["cards"][0]["card_id"] == "K-AGRI-02" and "Active flow: F-ANSWER" in found["state_block"]
-    started = _tool(client, prep, call_id, "start_flow", flow_id="F-AGRI-PMKISAN-STOP")
-    assert started["step"]["question"] == "Have you completed eKYC?"
-    nxt = _tool(client, prep, call_id, "record_slot", asks_for="ekyc_done", value="yes", branch_matched=False)
-    assert nxt["next"]["asks_for"] == "aadhaar_bank"
-    done = _tool(client, prep, call_id, "record_slot", asks_for="aadhaar_bank", value="no", branch_matched=True)
-    assert "link it at the bank" in done["say"] and done["back_in"] == "F-ANSWER"
+    found = _tool(client, prep, call_id, "search_cards", query="PM-KISAN instalment not received", state="IN")
+    assert found["cards"][0]["card_id"] == "K-AGRI-IN-02" and "Active flow: F-ANSWER" in found["state_block"]
+    assert "Caller's state: not known yet" in found["state_block"] and "caller_state" not in found
+    # A Karnataka flow or card needs the caller's state first.
+    assert "only for callers in Karnataka" in _tool(client, prep, call_id, "start_flow", flow_id="F-AGRI-CROPLOSS")["error"]
+    assert "Which state are you in?" in _tool(client, prep, call_id, "get_card", card_id="K-AGRI-KA-03")["error"]
+    # The caller says Karnataka: its cards and flows come into reach, and the role line is updated.
+    in_ka = _tool(client, prep, call_id, "search_cards", query="crop loss insurance claim", state="Karnataka")
+    assert in_ka["caller_state"] == "Karnataka (KA)" and "Caller's state: Karnataka (KA)" in in_ka["state_block"]
+    assert "K-AGRI-KA-03" in {c["card_id"] for c in in_ka["cards"]}
+    assert "Tamil Nadu" in _tool(client, prep, call_id, "get_card", card_id="K-AGRI-TN-01")["error"]
+    started = _tool(client, prep, call_id, "start_flow", flow_id="F-AGRI-CROPLOSS")
+    assert started["step"]["question"] == "Is the crop insured under crop insurance?"
+    nxt = _tool(client, prep, call_id, "record_slot", asks_for="insured", value="yes", branch_matched=False)
+    assert nxt["next"]["asks_for"] == "when"
+    done = _tool(client, prep, call_id, "record_slot", asks_for="when", value="yesterday", branch_matched=False)
+    assert done["next"]["asks_for"] == "crop"
     assert _tool(client, prep, call_id, "start_flow", flow_id="F-HEAL-TB")["error"].startswith("F-HEAL-TB isn't one of this agent's flows")
     assert _tool(client, prep, call_id, "get_card", card_id="K-HEAL-01")["error"]
     _tool(client, prep, call_id, "log_gap", caller_text="Tomato price in Belagavi? My number is 9845012345")
     gap = secure_db["DemoGaps"].find_one({"sector_id": "S-AGRI"})
     assert gap and "9845012345" not in gap["text"]
-    ended = _tool(client, prep, call_id, "end_call", records={"topic_asked": ["PM-KISAN stopped", "tomato price"], "answered": "partly", "referred_to": ["bank"], "extra": "x"})
+    ended = _tool(client, prep, call_id, "end_call", records={"topic_asked": ["PM-KISAN not received", "crop loss"], "answered": "partly", "referred_to": ["bank"], "extra": "x"})
     assert ended["ok"]
 
     ref = {"agent_id": prep["agent_id"], "preview_token": prep["preview_token"], "call_id": call_id}
     summary = client.post("/api/v1/try/summary", json={**ref, "transcript": []}).json()
     fields = {f["key"]: f["value"] for f in summary["fields"]}
-    assert fields == {"topic_asked": ["PM-KISAN stopped", "tomato price"], "answered": "partly", "referred_to": ["bank"]}
-    assert summary["recorded_by_agent"] and summary["flows"][0]["flow_id"] == "F-AGRI-PMKISAN-STOP"
-    assert {c["card_id"] for c in summary["cards"]} == {"K-AGRI-02"} and summary["gaps"]
+    assert fields == {"topic_asked": ["PM-KISAN not received", "crop loss"], "answered": "partly", "referred_to": ["bank"]}
+    assert summary["recorded_by_agent"] and summary["flows"] == []  # the crop-loss flow was still running
+    assert {"K-AGRI-IN-02", "K-AGRI-IN-03"} <= {c["card_id"] for c in summary["cards"]} and summary["gaps"]
     assert not fake_llm.calls
     progress = client.post("/api/v1/try/progress", json=ref).json()
-    assert progress["turns"] and progress["turns"][1]["flow_id"] == "F-AGRI-PMKISAN-STOP"
+    assert progress["turns"] and any(t["flow_id"] == "F-AGRI-CROPLOSS" for t in progress["turns"])
 
 
 def test_summary_is_read_from_the_transcript_when_the_caller_hung_up(client, fake_llm, stack):
@@ -295,7 +309,7 @@ def test_uploaded_document_becomes_session_cards(client, secure_db, fake_llm, st
     source = r.json()
     assert source["card_count"] >= 1 and secure_db["DemoSessionSources"].find_one({"source_id": source["source_id"]})
     body = client.post("/api/v1/try/agent", json={"answers": {**EN["answers"], "source_ids": [source["source_id"]]}}).json()
-    assert body["cards"] == 21 + source["card_count"] and body["session_cards"] == source["card_count"]
+    assert body["cards"] == 47 + source["card_count"] and body["session_cards"] == source["card_count"]
     only = client.post("/api/v1/try/agent", json={"answers": {**EN["answers"], "sample_knowledge": False, "source_ids": [source["source_id"]]}}).json()
     assert only["cards"] == source["card_count"]
     bad = client.post("/api/v1/try/sources/upload", files={"file": ("x.exe", io.BytesIO(b"MZ"), "application/octet-stream")})

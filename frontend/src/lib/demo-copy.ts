@@ -1,7 +1,7 @@
 /** Per-template wording for the demo builder's questions. The question titles
  * themselves (q1, q2, q3) come from the knowledge base's Templates tab. */
 
-export type Job = "ANSWER" | "INFORM" | "GUIDE" | "REMIND" | "COLLECT" | "RESOLVE";
+export type Job = "ANSWER" | "INFORM" | "GUIDE" | "REMIND" | "COLLECT" | "RESOLVE" | "CONNECT";
 
 export interface QuestionCopy {
   /** Q1's own field, under the sector tiles. */
@@ -58,10 +58,16 @@ export const COPY: Record<Job, QuestionCopy> = {
       `It answers from the ${sector} knowledge you keep. Untick any complaint type it shouldn't take; each one goes to the office shown.`,
     q2Part: "Complaint types it takes",
   },
+  CONNECT: {
+    field: { label: "What kind of help, in a few words?", placeholder: "e.g. Jobs close to home for young people" },
+    q2Note: (sector) =>
+      `It suggests organisations in the caller's state, government first, and answers from the ${sector} knowledge you keep.`,
+    q2Part: "Organisations it can suggest",
+  },
 };
 
 export function jobOf(job: string): Job {
-  return (["ANSWER", "INFORM", "GUIDE", "REMIND", "COLLECT", "RESOLVE"] as const).includes(job as Job) ? (job as Job) : "ANSWER";
+  return (["ANSWER", "INFORM", "GUIDE", "REMIND", "COLLECT", "RESOLVE", "CONNECT"] as const).includes(job as Job) ? (job as Job) : "ANSWER";
 }
 
 /** "Topics asked" values may be a list; show them on one line. */

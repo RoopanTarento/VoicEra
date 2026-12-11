@@ -22,6 +22,17 @@ from typing import Any
 
 from app.services.demo import flows as flow_engine
 from app.services.demo import kb
+from app.services.demo.states import (  # noqa: F401 - re-exported for callers of the builder
+    NATIONAL,
+    STATE_UNKNOWN,
+    has_states,
+    in_reach,
+    resolve_state,
+    row_state,
+    state_codes,
+    state_display,
+    state_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +63,8 @@ DEMO_LANGUAGE = {"KA": "kn"}
 # Callers ring these agents with any question, so they share the sector's
 # inbound flows; outbound agents (they make the call) use only their own.
 INBOUND = ("T-ANSWER", "T-GUIDE", "T-RESOLVE")
+# Find help nearby is inbound too, but runs only its own flows.
+CONNECT = "T-CONNECT"
 OUTBOUND = ("T-INFORM", "T-REMIND", "T-COLLECT")
 
 # G-01 and G-02, spoken in every opening line.
@@ -104,11 +117,15 @@ def language_name(code: str) -> str:
     return name
 
 
+def organisations_for(snap: dict[str, Any], sector_id: str) -> list[str]:
+    return [oid for oid, o in (snap.get("organisations") or {}).items() if sector_id in o.get("sector_ids", [])]
+
+
 def flows_for(snap: dict[str, Any], template_id: str, sector_id: str) -> list[str]:
     """The template's default flow, plus the sector's flows for this kind of call."""
     t = template(snap, template_id)
     out = [t["default_flow"]]
-    kinds = INBOUND if template_id in INBOUND else (template_id,)
+    kinds = INBOUND if template_id in INBOUND else (template_id,)  # T-CONNECT: its own flows only
     for fid, f in snap["flows"].items():
         if f["sector_id"] == sector_id and f["template_id"] in kinds and fid not in out:
             out.append(fid)
@@ -311,6 +328,11 @@ def sources(snap: dict[str, Any], template_id: str, sector_id: str, topic: str =
             for fid in flow_ids
             if snap["flows"][fid]["template_id"] == "T-RESOLVE" and fid != t["default_flow"]
         ]
+    if template_id == CONNECT and has_states(snap):
+        out["organisations"] = [
+            {k: o.get(k, "") for k in ("org_id", "name", "org_type", "states_served", "what_they_do", "cost_to_caller")}
+            for o in (snap["organisations"][oid] for oid in organisations_for(snap, sector_id))
+        ]
     if template_id == "T-GUIDE":
         services = [c for c in cards if c["type"] == "Service"]
         out["services"] = [
@@ -432,6 +454,14 @@ def assemble(snap: dict[str, Any], answers: dict[str, Any], session_cards: list[
 
     config["flows"] = flow_ids
     config["card_ids"] += [c for c in flow_cards(snap, flow_ids) if c not in config["card_ids"]]
+    if has_states(snap):
+        # Find help nearby suggests the sector's organisations (each with the
+        # states it serves); other agents only those their cards name.
+        linked = {snap["cards"][c].get("org_id") for c in config["card_ids"] if snap["cards"].get(c, {}).get("org_id")}
+        config["org_ids"] = organisations_for(snap, sector_id) if template_id == CONNECT else [o for o in (snap.get("organisations") or {}) if o in linked]
+        # An outbound demo calls the person in its record: their state is known.
+        record_state = row_state(record) if record and template_id in OUTBOUND else NATIONAL
+        config["caller_state"] = record_state if record_state in state_codes(snap) else None
     config["records_fields"] = t["records_fields"]
     config["role"] = role_card(snap, template_id, sector_id, record)
     config["role_card_id"] = config["role"]["role_id"]
@@ -543,16 +573,33 @@ def system_prompt(snap: dict[str, Any], config: dict[str, Any], opening: str, st
     s = sector(snap, config["sector_id"])
     values = config.get("values") or fill_values(snap, config)
     language = language_name(config["language"])
-    cards = [_card_line(snap["cards"][c]) for c in config["card_ids"]]
+    states = has_states(snap)
+    caller_state = config.get("caller_state") if states else None
+    # Until the caller's state is known the prompt carries national cards
+    # only; state cards come from search_cards once the state is known.
+    cards = [_card_line(snap["cards"][c]) for c in config["card_ids"] if not states or in_reach(snap["cards"][c], caller_state)]
     cards += [_card_line(c) for c in config.get("session_cards") or []]
+    # This sector's (and everyone's) contacts in full; other sectors' kept short,
+    # for referrals only.
     contacts = [
         f"{c['name']} · {c['number_or_link']} · {c['when_to_use']} · {c['hours']}"
+        if not states or c["sector_id"] in (config["sector_id"], "ALL")
+        else f"{c['name']} · {c['number_or_link']}"
         for c in (snap["contacts"][cid] for cid in config["contact_ids"])
+        if not states or in_reach(c, caller_state)
     ]
     flow_lines = []
     for fid in config["flows"]:
         f = config["session_flows"].get(fid) or snap["flows"][fid]
-        flow_lines.append(f"{fid} · {f['starts_when'] or f['name']}")
+        line = f"{fid} · {f['starts_when'] or f['name']}"
+        if states and row_state(f) != NATIONAL:
+            line += f" (only for callers in {state_name(snap, row_state(f))}: know their state first)"
+        flow_lines.append(line)
+    organisations = [
+        f"{', '.join(o['states_served']) or NATIONAL} · {o['name']} · {o['org_type']} · {o['what_they_do']} · {o['how_to_reach']} · {o.get('cost_to_caller') or 'free'}"
+        for o in ((snap.get("organisations") or {}).get(oid) for oid in config.get("org_ids") or [])
+        if o
+    ]
 
     block = _read(f"{config['template_id']}.md")
     rails = []
@@ -579,6 +626,10 @@ def system_prompt(snap: dict[str, Any], config: dict[str, Any], opening: str, st
         "agent_name": f"{s['name']} helpline assistant",
         "sector_name": s["name"],
         "state_name": STATE_NAMES.get(s["demo_state"], s["demo_state"]),
+        "caller_state": state_display(snap, caller_state) if states else state_name(snap, "KA"),
+        "states": ", ".join(f"{c} {state_name(snap, c)}" for c in state_codes(snap)) + f", {NATIONAL} national" if states else f"{NATIONAL} national",
+        "organisations": "\n".join(organisations) or "none",
+        "gender_examples": gender_examples(language),
         "language_name": language,
         "template_job": _sentence_case_name(t["description"]).rstrip("."),
         "greeting": opening,
@@ -598,18 +649,28 @@ def system_prompt(snap: dict[str, Any], config: dict[str, Any], opening: str, st
     return out
 
 
+def gender_examples(language: str) -> str:
+    """The spec's say / never-say lines for speaking about herself in ``language``."""
+    data = json.loads((PROMPTS / "gender_examples.json").read_text(encoding="utf-8"))
+    row = data["languages"].get(language) or data["fallback"]
+    return f"Say: {row['say']}\nNever say: {row['never']}"
+
+
 def flow_ctx(snap: dict[str, Any], config: dict[str, Any]) -> flow_engine.Ctx:
     return flow_engine.Ctx(
         snapshot=snap,
         allowed=list(config["flows"]),
         values=config.get("values") or fill_values(snap, config),
         session_flows=config.get("session_flows") or {},
+        sector_id=str(config.get("sector_id") or ""),
+        template_id=str(config.get("template_id") or ""),
+        org_ids=list(config.get("org_ids") or []),
     )
 
 
 def initial_state_text(snap: dict[str, Any], config: dict[str, Any], opening: str) -> tuple[dict[str, Any], str]:
     ctx = flow_ctx(snap, config)
-    state = flow_engine.new_state(template(snap, config["template_id"])["default_flow"])
+    state = flow_engine.new_state(template(snap, config["template_id"])["default_flow"], config.get("caller_state"))
     text = f"Your opening line (already spoken): {opening}\n" + flow_engine.state_block(ctx, state)
     return state, text
 
@@ -617,6 +678,7 @@ def initial_state_text(snap: dict[str, Any], config: dict[str, Any], opening: st
 # --- the router (the "Describe your agent" box) ------------------------------------------------
 
 _JOB_WORDS = {
+    "T-CONNECT": ("nearby", "near me", "find work", "find jobs", "find a job", "find help", "ngo", "shelter", "legal aid"),
     "T-REMIND": ("remind", "reminder", "due", "follow up", "follow-up", "renewal", "appointment", "dose"),
     "T-RESOLVE": ("complaint", "complain", "grievance", "report a", "pothole", "garbage", "faulty", "not working"),
     "T-COLLECT": ("survey", "feedback", "verify", "verification", "check whether", "rate"),
@@ -629,7 +691,7 @@ _REFUSE = ("aadhaar", "otp", "bank account", "card number", "password", "pin num
 def _keyword_route(snap: dict[str, Any], text: str) -> dict[str, Any]:
     low = (text or "").lower()
     if any(w in low for w in _REFUSE):
-        return {"template_id": None, "sector_id": None, "topic": _clean(text, 80), "language": None, "confidence": 0.6,
+        return {"template_id": None, "sector_id": None, "topic": _clean(text, 80), "language": None, "state": None, "confidence": 0.6,
                 "ask_next": None, "reason": "Agents must never ask for Aadhaar, bank details or OTPs, or persuade voters."}
     tid = next((t for t, words in _JOB_WORDS.items() if any(w in low for w in words)), "T-ANSWER")
     want = _words(low)
@@ -640,14 +702,16 @@ def _keyword_route(snap: dict[str, Any], text: str) -> dict[str, Any]:
     sid = best[1] if best[0] > 0 else None
     lang = next((c for c, n, native in LANGUAGES if n.lower() in low or native in text), None)
     ask = "q1" if not sid else "q2"
+    state = next((c for c in state_codes(snap) if resolve_state(snap, low)[0] == c), None)
     return {"template_id": tid if tid in snap["templates"] else None, "sector_id": sid, "topic": _clean(text, 80), "language": lang,
-            "confidence": 0.4, "ask_next": ask, "reason": "Matched on keywords."}
+            "state": state, "confidence": 0.4, "ask_next": ask, "reason": "Matched on keywords."}
 
 
 def _validated_route(snap: dict[str, Any], data: dict[str, Any], text: str) -> dict[str, Any]:
     tid = data.get("template_id") if data.get("template_id") in snap["templates"] else None
     sid = data.get("sector_id") if data.get("sector_id") in snap["sectors"] else None
     lang = data.get("language") if data.get("language") in LANGUAGE_NAMES else None
+    state = data.get("state") if data.get("state") in state_codes(snap) else None
     ask = data.get("ask_next") if data.get("ask_next") in ("q1", "q2", "q3") else None
     if tid and not sid:
         ask = "q1"
@@ -660,6 +724,7 @@ def _validated_route(snap: dict[str, Any], data: dict[str, Any], text: str) -> d
         "sector_id": sid,
         "topic": _clean(data.get("topic") or text, 100),
         "language": lang,
+        "state": state,
         "confidence": confidence,
         "ask_next": ask if tid else None,
         "reason": _clean(data.get("reason"), 160),
@@ -673,6 +738,10 @@ def router_prompt(snap: dict[str, Any], text: str) -> str:
         "user_text": json.dumps(_clean(text, 600), ensure_ascii=False),
         "templates_json": json.dumps(templates, ensure_ascii=False),
         "sectors_json": json.dumps(sectors, ensure_ascii=False),
+        "states_json": json.dumps(
+            [{"code": c, "name": state_name(snap, c), "language": (snap.get("states") or {}).get(c, {}).get("language", "")} for c in state_codes(snap)],
+            ensure_ascii=False,
+        ),
     }
     return re.sub(r"\{\{([a-z_]+)\}\}", lambda m: filled.get(m.group(1), m.group(0)), _read("router.md"))
 

@@ -30,6 +30,7 @@ from pipecat.services.llm_service import FunctionCallParams
 from apps.runtime.services.pipecat.call_ending import _append_tools
 
 _STATE = re.compile(r"<state>.*?</state>", re.S)
+_CALLER_STATE = re.compile(r"<caller_state>.*?</caller_state>", re.S)
 _TIMEOUT = 8.0
 _UNAVAILABLE = (
     "The knowledge service didn't answer. Say \"One moment\", try once more, and if it fails again "
@@ -132,6 +133,13 @@ class DemoToolClient:
                 message["content"] = _STATE.sub(lambda _m: f"<state>\n{block}\n</state>", message["content"], count=1)
                 return
 
+    def _update_caller_state(self, text: str) -> None:
+        """The role line's "Caller's state: …", once the caller names it."""
+        for message in self.context.messages:
+            if message.get("role") == "system" and isinstance(message.get("content"), str) and "<caller_state>" in message["content"]:
+                message["content"] = _CALLER_STATE.sub(lambda _m: f"<caller_state>{text}</caller_state>", message["content"], count=1)
+                return
+
     async def call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         base = (os.getenv("API_BASE_URL") or "http://localhost:8000/api/v1").rstrip("/")
         payload = {"org_id": self.org_id, "agent_id": self.agent_id, "call_id": self.call_id, "name": name, "args": args}
@@ -148,20 +156,24 @@ class DemoToolClient:
             block = result.pop("state_block", None)
             if isinstance(block, str):
                 self._update_state_block(block)
+            caller_state = result.pop("caller_state", None)
+            if isinstance(caller_state, str):
+                self._update_caller_state(caller_state)
             return result
 
 
 def build_demo_tools(client: DemoToolClient, records_fields: list[str]) -> list[Any]:
     """The six tools as Pipecat direct functions bound to ``client``."""
 
-    async def search_cards(params: FunctionCallParams, query: str, sector_id: str = "") -> None:
+    async def search_cards(params: FunctionCallParams, query: str, sector_id: str = "", state: str = "") -> None:
         """Find knowledge cards when no active flow covers the caller's question.
 
         Args:
             query: The caller's question in a few English keywords (cards are in English).
             sector_id: Optional sector id; leave empty for this agent's own sector.
+            state: The caller's state code (e.g. KA) once they have said it, else IN for national cards.
         """
-        await params.result_callback(await client.call("search_cards", {"query": query, "sector_id": sector_id}))
+        await params.result_callback(await client.call("search_cards", {"query": query, "sector_id": sector_id, "state": state}))
 
     async def get_card(params: FunctionCallParams, card_id: str) -> None:
         """Get a full card: steps, documents, fee and time, and where to go.

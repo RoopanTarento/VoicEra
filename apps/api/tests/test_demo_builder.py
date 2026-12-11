@@ -15,7 +15,10 @@ from app.services.demo.privacy import mask_personal
 
 @pytest.fixture(scope="module")
 def snap():
-    return kb._bundled()
+    """The 24 Nov 2026 knowledge base (archived, still served to agents built
+    from it): the engine and assembly tests below run on its flows. The v12
+    snapshot (caller's state found in the call) is tested in test_demo_states."""
+    return kb._archived("bundled-2026-11-24")
 
 
 # --- loader ---------------------------------------------------------------------------------
@@ -119,13 +122,32 @@ def test_flow_actions_are_read_exactly(text, expected):
     assert action["cards"] == expected.get("cards", [])
 
 
-def test_bundled_snapshot_is_complete(snap):
-    assert len(snap["templates"]) == 6 and len(snap["sectors"]) == 12
+def test_archived_snapshot_is_complete(snap):
+    assert len(snap["templates"]) == 6 and len(snap["sectors"]) == 12 and not builder.has_states(snap)
     for flow in snap["flows"].values():
         for s in flow["steps"]:
             for key in ("then", "default_next"):
                 for cid in (s.get(key) or {}).get("cards", []):
                     assert cid in snap["cards"], (flow["flow_id"], cid)
+
+
+def test_bundled_snapshot_is_v12_and_complete():
+    v12 = kb._bundled()
+    assert (len(v12["templates"]), len(v12["sectors"]), len(v12["cards"])) == (7, 14, 647)
+    assert list(v12["states"]) == ["IN", "KA", "TN", "TS", "MH", "UP", "DL"] and len(v12["organisations"]) == 12
+    for t in v12["templates"].values():
+        assert t["default_flow"] in v12["flows"], t["template_id"]
+    for flow in v12["flows"].values():
+        for s in flow["steps"]:
+            for branch in s.get("branches") or [s]:
+                for key in ("then", "default_next"):
+                    for cid in (branch.get(key) or {}).get("cards", []):
+                        assert cid in v12["cards"], (flow["flow_id"], cid)
+
+
+def test_saved_agents_keep_the_knowledge_base_they_were_built_from():
+    assert kb.get("bundled-2026-11-24")["kb_version"] == "bundled-2026-11-24"
+    assert kb.get(kb._bundled()["kb_version"])["states"]
 
 
 # --- flow engine ----------------------------------------------------------------------------

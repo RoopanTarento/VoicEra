@@ -18,6 +18,7 @@ const JOB_WORD: Record<string, string> = {
   REMIND: "Reminds",
   COLLECT: "Collects",
   RESOLVE: "Resolves",
+  CONNECT: "Connects",
 };
 
 /** What the visitor fixed by tapping, sent with the text so the router

@@ -102,6 +102,8 @@ export interface DemoSources {
   complaints?: { flow_id: string; name: string; goes_to: string }[];
   services?: DemoService[];
   service_match?: string | null;
+  /** Find help nearby: the sector's organisations, each with the states it serves. */
+  organisations?: { org_id: string; name: string; org_type: string; states_served: string[]; what_they_do: string; cost_to_caller: string }[];
 }
 
 /** The visitor's answers; the server builds the agent from these ids only. */

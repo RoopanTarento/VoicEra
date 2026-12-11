@@ -9,8 +9,7 @@
  * never has to guess them.
  */
 
-/** Template jobs, as the catalogue names them ("CONNECT" has no template on
- * the server yet; its prompt still routes to the closest one). */
+/** Template jobs, as the catalogue names them (CONNECT is "Find help nearby", from KB v12). */
 export type PromptJob = "ANSWER" | "INFORM" | "GUIDE" | "REMIND" | "COLLECT" | "RESOLVE" | "CONNECT";
 
 export type SlotKind = "lang" | "when";
@@ -51,7 +50,7 @@ export const LANDING_PROMPTS: readonly LandingPrompt[] = [
     job: "INFORM",
     chip: "Warn people about power cuts",
     text: "Call households in the affected area to say the power will be off {when} for repair work. Tell them the exact timing and answer their questions, in {lang}.",
-    sector: "S-POWER",
+    sector: "S-CIVIC",
     announcement: "The power will be off {when} for repair work.",
   },
   {
@@ -92,6 +91,7 @@ export const CARD_PROMPT: Record<string, string> = {
   REMIND: "polio",
   COLLECT: "survey",
   RESOLVE: "bribe",
+  CONNECT: "jobs",
 };
 
 /** The headline's highlighted phrase: it cycles through these, and stops on

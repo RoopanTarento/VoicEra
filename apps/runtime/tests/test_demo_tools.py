@@ -73,6 +73,20 @@ def test_tool_results_refresh_the_state_block(transport) -> None:
     assert request.url.path == "/api/v1/try/runtime/tool" and request.headers["X-API-Key"] == "k"
 
 
+def test_the_callers_state_updates_the_role_line_and_search_sends_it(transport) -> None:
+    transport.t = _Transport({"cards": [], "caller_state": "Karnataka (KA)", "state_block": "Caller's state: Karnataka (KA)."})
+    context = LLMContext([{"role": "system", "content": "Caller's state: <caller_state>not known yet</caller_state>.\n<state>\nx\n</state>"}])
+    client = demo_tools.DemoToolClient(org_id="o", agent_id="a1", call_id="c1", context=context)
+    tools = demo_tools.build_demo_tools(client, ["topic_asked"])
+    search = next(t for t in tools if t.__name__ == "search_cards")
+    params = SimpleNamespace(result_callback=AsyncMock())
+    asyncio.run(search(params, query="crop loss", state="KA"))
+    assert params.result_callback.await_args.args[0] == {"cards": []}  # the role line text isn't passed to the model
+    assert context.messages[0]["content"] == "Caller's state: <caller_state>Karnataka (KA)</caller_state>.\n<state>\nCaller's state: Karnataka (KA).\n</state>"
+    body = transport.t.requests[0].read().decode()
+    assert '"state": "KA"' in body or '"state":"KA"' in body
+
+
 def test_an_unreachable_api_becomes_an_instruction_not_a_crash(transport) -> None:
     transport.t = _Transport(status=500)
     context = _context()

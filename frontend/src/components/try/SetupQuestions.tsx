@@ -816,6 +816,28 @@ export function KnowledgeQuestion({
           ))}
         </div>
       );
+    } else if (job === "CONNECT") {
+      const orgs = sources.organisations ?? [];
+      part = orgs.length ? (
+        <div className="flex flex-col gap-2">
+          <p className="m-0 text-[13.5px] text-v-muted-2">The agent asks where the caller is, then names only the ones in their state, government first.</p>
+          <ul className="m-0 flex list-none flex-col divide-y divide-v-line rounded-v-xl border border-v-line bg-white p-0">
+            {orgs.map((o) => (
+              <li key={o.org_id} className="flex items-start justify-between gap-4 px-4 py-3">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-[14.5px] font-semibold">{o.name}</span>
+                  <span className="text-[13px] text-v-muted-2">
+                    {o.org_type} · {o.what_they_do}
+                  </span>
+                </span>
+                <span className="shrink-0 rounded-full bg-v-soft px-2.5 py-0.5 text-[12px] font-semibold text-v-muted-2">{o.states_served.join(", ")}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="m-0 text-[14px] text-v-muted-2">No organisations are listed for this sector yet: the agent gives the government option and the helpline.</p>
+      );
     } else if (job === "COLLECT") {
       const suggested = sources.survey?.questions ?? [];
       part = <SurveyEditor setup={setup} onSetup={onSetup} suggested={suggested} />;

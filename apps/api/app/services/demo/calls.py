@@ -26,6 +26,7 @@ from app.database import get_database
 from app.services.demo import builder, kb
 from app.services.demo import flows as flow_engine
 from app.services.demo.privacy import mask_personal, public_numbers
+from app.services.demo.states import has_states, in_reach, row_state, state_name
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ def open_call(org_id: str, agent_id: str, call_id: str) -> dict[str, Any]:
         "template_id": demo["template_id"],
         "sector_id": demo["sector_id"],
         "kb_version": snap["kb_version"],
-        "state": flow_engine.new_state(builder.template(snap, demo["template_id"])["default_flow"]),
+        "state": flow_engine.new_state(builder.template(snap, demo["template_id"])["default_flow"], demo.get("caller_state")),
         "turns": [],
         "created_at": _now(),
         "expires_at": _now() + keep,
@@ -104,6 +105,14 @@ def open_call(org_id: str, agent_id: str, call_id: str) -> dict[str, Any]:
     return doc
 
 
+def _crosses_versions(pinned: dict[str, Any], latest: dict[str, Any], demo: dict[str, Any]) -> bool:
+    """The latest knowledge base can't stand in for the one an agent was built
+    from: one finds the caller's state in the call and the other doesn't, or
+    the agent's sector is gone."""
+    gone = "sectors" in latest and demo.get("sector_id") not in latest["sectors"]
+    return has_states(pinned) != has_states(latest) or gone
+
+
 def live_card_ids(pinned: dict[str, Any], latest: dict[str, Any], demo: dict[str, Any]) -> list[str]:
     """The agent's cards in the newest published knowledge base.
 
@@ -114,6 +123,10 @@ def live_card_ids(pinned: dict[str, Any], latest: dict[str, Any], demo: dict[str
     sample knowledge at all)."""
     ids = list(demo.get("card_ids") or [])
     if latest.get("kb_version") == pinned.get("kb_version") or demo.get("sample_knowledge", True) is False:
+        return ids
+    if _crosses_versions(pinned, latest, demo):
+        # Built before the knowledge base found the caller's state in the call
+        # (or its sector is gone): it keeps the cards it was built with.
         return ids
     sector_id = demo.get("sector_id")
     then = set(builder.cards_for(pinned, sector_id))
@@ -129,6 +142,8 @@ def _agent_cards(snap: dict[str, Any], demo: dict[str, Any]) -> dict[str, dict[s
     try:
         latest = kb.current()
         ids = live_card_ids(snap, latest, demo)
+        if _crosses_versions(snap, latest, demo):
+            latest = snap
     except Exception:  # noqa: BLE001 - the version it was built from still works
         logger.warning("Demo knowledge base: couldn't read the latest version; using the agent's own")
         latest, ids = snap, list(demo.get("card_ids") or [])
@@ -158,8 +173,9 @@ def _search(cards: dict[str, dict[str, Any]], query: str) -> list[dict[str, Any]
     scored = []
     for c in cards.values():
         title = _words(c["title"])
+        keywords = _words(c.get("keywords", ""))
         body = _words(f"{c.get('who_its_for', '')} {c['answer']}")
-        score = 3 * len(want & title) + len(want & body)
+        score = 3 * len(want & title) + 2 * len(want & keywords) + len(want & body)
         if score:
             scored.append((score, c["card_id"]))
     scored.sort(key=lambda x: (-x[0], x[1]))
@@ -223,17 +239,32 @@ def run_tool(org_id: str, agent_id: str, call_id: str, name: str, args: dict[str
     cards = _agent_cards(snap, demo)
     args = args if isinstance(args, dict) else {}
 
+    states = has_states(snap)
+    before = (state.get("caller_state"), state.get("caller_state_other"))
     if name == "search_cards":
+        result: dict[str, Any] = {}
+        if states:
+            flow_engine.set_caller_state(ctx, state, args.get("state"))
+            # National cards always; the caller's state's once it is known.
+            cards = {cid: c for cid, c in cards.items() if c.get("status") == "Uploaded" or in_reach(c, state.get("caller_state"))}
         found = _search(cards, str(args.get("query") or ""))
-        result: dict[str, Any] = {"cards": [_brief(c) for c in found]}
+        result["cards"] = [_brief(c) for c in found]
         if found:
             flow_engine._remember_cards(state, [found[0]["card_id"]])
         else:
             result["note"] = "No card covers this. Say you don't have that information, give the most relevant contact, and call log_gap."
+        if states and state.get("caller_state_other") and not state.get("caller_state"):
+            result["state_note"] = (
+                f"There are no cards for {state['caller_state_other']} yet. Give the national answer and say you don't have "
+                "that state's details yet."
+            )
     elif name == "get_card":
         cid = str(args.get("card_id") or "").strip()
         if cid not in cards:
             raise ToolError(f"{cid or 'That card'} isn't one of this agent's cards. Use search_cards.")
+        if states and cards[cid].get("status") != "Uploaded" and not in_reach(cards[cid], state.get("caller_state")):
+            where = state_name(snap, row_state(cards[cid]))
+            raise ToolError(f"{cid} is for callers in {where}. Ask \"Which state are you in?\" first, then call search_cards with their state.")
         flow_engine._remember_cards(state, [cid])
         result = {"card": _full(cards[cid])}
     elif name == "start_flow":
@@ -268,6 +299,9 @@ def run_tool(org_id: str, agent_id: str, call_id: str, name: str, args: dict[str
         result = {"ok": True}
 
     block = flow_engine.state_block(ctx, state)
+    if states and (state.get("caller_state"), state.get("caller_state_other")) != before:
+        # The runtime rewrites the role line's "Caller's state: …" with this.
+        result["caller_state"] = flow_engine.caller_state_text(ctx, state)
     _calls().update_one(
         {"call_id": call_id},
         {
