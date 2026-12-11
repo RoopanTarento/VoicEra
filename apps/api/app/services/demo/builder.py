@@ -161,11 +161,18 @@ def guardrails_for(snap: dict[str, Any], template_id: str) -> list[dict[str, Any
     return [g for g in snap["guardrails"] if g["applies_to"] == "All" or template_id in g["applies_to"]]
 
 
-def demo_record(snap: dict[str, Any], template_id: str, sector_id: str) -> dict[str, Any] | None:
-    for r in snap["demo_records"].values():
-        if r["sector_id"] == sector_id and r["template_id"] == template_id:
-            return r
-    return None
+def demo_record(snap: dict[str, Any], template_id: str, sector_id: str, topic: str = "") -> dict[str, Any] | None:
+    """The sample case an outbound demo calls about: the one whose details best
+    match the topic (a polio reminder for "remind parents about polio drops"),
+    else the first in the sheet."""
+    rows = [r for r in snap["demo_records"].values() if r["sector_id"] == sector_id and r["template_id"] == template_id]
+    want = _words(topic)
+    if want and rows:
+        scored = [(len(want & _words(f"{r['details']} {r['what_the_agent_does']}")), -i, r) for i, r in enumerate(rows)]
+        best = max(scored, key=lambda x: (x[0], x[1]))
+        if best[0] > 0:
+            return best[2]
+    return rows[0] if rows else None
 
 
 _ROLE_WORDS = {
@@ -296,7 +303,7 @@ def sources(snap: dict[str, Any], template_id: str, sector_id: str, topic: str =
     s = sector(snap, sector_id)
     card_ids = cards_for(snap, sector_id)
     flow_ids = flows_for(snap, template_id, sector_id)
-    record = demo_record(snap, template_id, sector_id)
+    record = demo_record(snap, template_id, sector_id, topic)
     cards = [snap["cards"][c] for c in card_ids]
     out: dict[str, Any] = {
         "template_id": template_id,
@@ -391,7 +398,7 @@ def assemble(snap: dict[str, Any], answers: dict[str, Any], session_cards: list[
         raise BuildError("Keep at least one card, or add a document or link.")
 
     flow_ids = flows_for(snap, template_id, sector_id)
-    record = demo_record(snap, template_id, sector_id)
+    record = demo_record(snap, template_id, sector_id, topic)
     config: dict[str, Any] = {
         "kb_version": snap["kb_version"],
         "template_id": template_id,

@@ -206,13 +206,21 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
     [],
   );
 
+  // The prompt's topic picks the matching sample case for an outbound demo
+  // (a polio reminder for "remind parents about polio drops"). Read when the
+  // sector is chosen, not on every edit of the topic field.
+  const topicRef = useRef("");
+  useEffect(() => {
+    topicRef.current = setup?.topic ?? "";
+  });
+
   // Q1/Q2 content for the chosen template and sector; prefill what the sheet has.
   const sourceKey = setup?.sectorId ? `${setup.templateId}|${setup.sectorId}` : "";
   useEffect(() => {
     if (!sourceKey) return;
     const [templateId, sectorId] = sourceKey.split("|");
     let cancelled = false;
-    getDemoSources(templateId, sectorId)
+    getDemoSources(templateId, sectorId, topicRef.current)
       .then((src) => {
         if (cancelled) return;
         setSources(src);

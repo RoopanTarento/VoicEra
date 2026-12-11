@@ -217,3 +217,13 @@ def test_the_snapshot_is_not_mutated_by_calls(v12):
     fe.start_flow(ctx, state, "F-IDDC-IN-CERT")
     fe.record_slot(ctx, state, state["log"][-1] and fe.step_view(ctx, "F-IDDC-IN-CERT", 1)["asks_for"], "Karnataka", True)
     assert v12["flows"]["F-IDDC-IN-CERT"] == before
+
+
+def test_the_topic_picks_the_matching_sample_case(v12):
+    polio = builder.demo_record(v12, "T-REMIND", "S-HEALTH", "Call parents about their baby's polio drops")
+    assert "Polio" in polio["details"]
+    assert builder.demo_record(v12, "T-REMIND", "S-HEALTH")["details"] == "Measles-rubella first dose due"  # no topic: the first
+    shown = builder.sources(v12, "T-REMIND", "S-HEALTH", "remind parents about polio drops")
+    assert "Polio" in shown["reminder"]
+    config = builder.assemble(v12, {"template_id": "T-REMIND", "sector_id": "S-HEALTH", "language": "kn", "topic": "polio drops"})
+    assert "Polio" in config["options"]["reminder"]
