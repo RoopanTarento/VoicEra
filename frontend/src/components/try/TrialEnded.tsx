@@ -67,7 +67,7 @@ export function TrialEnded({
 
   const browser = allowance?.browser ?? { limit: 4, used: kind === "browser" ? 4 : 0, left: kind === "browser" ? 0 : 4, resets_at: null };
   const phone = allowance?.phone ?? { limit: 1, used: kind === "phone" ? 1 : 0, left: kind === "phone" ? 0 : 1, retries_left: 0 };
-  const browserLeft = kind === "phone" && onBrowserTest && browser.left > 0;
+  const browserLeft = kind === "phone" && onBrowserTest && (browser.left === null || browser.left > 0);
 
   return (
     <div
@@ -104,19 +104,21 @@ export function TrialEnded({
           </div>
 
           <div className="flex flex-col divide-y divide-v-hairline rounded-[14px] border border-v-line">
-            <UsageRow
-              icon={<Monitor className="size-4" strokeWidth={2} />}
-              label="Browser test calls"
-              used={browser.used}
-              limit={browser.limit}
-              note={browser.left > 0 ? `${browser.left} left today` : `New ones in ${until}`}
-            />
+            {browser.limit !== null && browser.left !== null ? (
+              <UsageRow
+                icon={<Monitor className="size-4" strokeWidth={2} />}
+                label="Browser test calls"
+                used={browser.used}
+                limit={browser.limit}
+                note={browser.left > 0 ? `${browser.left} left today` : `New ones in ${until}`}
+              />
+            ) : null}
             <UsageRow
               icon={<PhoneCall className="size-4" strokeWidth={2} />}
               label="Phone test call"
               used={phone.used}
               limit={phone.limit}
-              note={phone.left > 0 ? "Still free to use" : "One per visitor"}
+              note={phone.left > 0 ? "Still free to use" : phone.limit === 1 ? "One per visitor" : "All used"}
             />
           </div>
 
