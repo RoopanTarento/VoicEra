@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Mic, UserRound } from "lucide-react";
+import { Mic, Monitor, Smartphone, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Field";
 import type { DemoRole } from "@/lib/api/try-agent";
@@ -54,6 +54,8 @@ export function Ready({
   callArea,
   startNote = "Uses your microphone. Nothing is saved until you sign in.",
   extra,
+  delivery = "browser",
+  onDelivery,
 }: {
   templateName: string;
   languageName: string;
@@ -75,6 +77,9 @@ export function Ready({
   startNote?: string;
   /** Below the call: e.g. "Save to Agents" in the sandbox's Package Builder. */
   extra?: React.ReactNode;
+  /** How the test call is taken; the switch shows only when a phone call can be placed. */
+  delivery?: "browser" | "phone";
+  onDelivery?: (d: "browser" | "phone") => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(greeting);
@@ -148,6 +153,8 @@ export function Ready({
         </p>
       ) : null}
 
+      {onDelivery ? <DeliverySwitch value={delivery} onChange={onDelivery} disabled={starting || editing} /> : null}
+
       {callArea ?? (
         <>
           <button
@@ -164,5 +171,39 @@ export function Ready({
       )}
       {extra}
     </section>
+  );
+}
+
+/** Browser or phone for the test call, right above the call button. */
+function DeliverySwitch({ value, onChange, disabled }: { value: "browser" | "phone"; onChange: (d: "browser" | "phone") => void; disabled: boolean }) {
+  const options = [
+    { id: "browser" as const, label: "In my browser", icon: <Monitor className="size-4" strokeWidth={1.9} /> },
+    { id: "phone" as const, label: "On my phone", icon: <Smartphone className="size-4" strokeWidth={1.9} /> },
+  ];
+  return (
+    <div className="mt-8 flex flex-col items-center gap-2">
+      <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[.14em] text-v-muted-2">Take the test call</span>
+      <div role="radiogroup" aria-label="Take the test call" className="inline-flex rounded-full border border-v-line bg-white p-1">
+        {options.map((o) => {
+          const on = value === o.id;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={disabled}
+              onClick={() => onChange(o.id)}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed ${
+                on ? "bg-v-fg text-white" : "text-v-muted-2 hover:text-v-fg"
+              }`}
+            >
+              {o.icon}
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

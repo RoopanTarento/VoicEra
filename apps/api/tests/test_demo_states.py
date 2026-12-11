@@ -227,3 +227,68 @@ def test_the_topic_picks_the_matching_sample_case(v12):
     assert "Polio" in shown["reminder"]
     config = builder.assemble(v12, {"template_id": "T-REMIND", "sector_id": "S-HEALTH", "language": "kn", "topic": "polio drops"})
     assert "Polio" in config["options"]["reminder"]
+
+
+# --- Guides: several services -------------------------------------------------------------------
+
+
+def _guide_services(snap, sector_id="S-CIVIC"):
+    return [c["card_id"] for c in builder.sources(snap, "T-GUIDE", sector_id)["services"]]
+
+
+def test_a_guide_can_walk_people_through_several_services(v12):
+    services = _guide_services(v12)[:3]
+    config = builder.assemble(v12, {"template_id": "T-GUIDE", "sector_id": "S-CIVIC", "language": "en", "service_card_ids": services})
+    assert config["options"]["service_card_ids"] == services
+    assert config["options"]["service_card_id"] is None
+    assert all(c in config["card_ids"] for c in services)
+    # The greeting names the sector's services, not one of them.
+    assert config["values"]["service"] == "civic services"
+    prompt = builder.system_prompt(v12, config, "Hello.", "")
+    assert "set this agent up for 3 services" in prompt
+    assert all(v12["cards"][c]["title"] in prompt for c in services)
+    assert "Ask which one the caller needs" in prompt
+
+
+def test_select_all_services_and_one_service_still_work(v12):
+    every = _guide_services(v12)
+    config = builder.assemble(v12, {"template_id": "T-GUIDE", "sector_id": "S-CIVIC", "language": "en", "service_card_ids": every})
+    assert all(c in config["card_ids"] for c in every)
+    # One service (and older saved agents that send only service_card_id): the greeting names it.
+    one = builder.assemble(v12, {"template_id": "T-GUIDE", "sector_id": "S-CIVIC", "language": "en", "service_card_id": every[1]})
+    assert one["options"]["service_card_id"] == every[1]
+    assert one["options"]["service_card_ids"] == [every[1]]
+    assert "set this agent up for: " in builder.system_prompt(v12, one, "Hello.", "")
+
+
+def test_a_service_from_another_sector_is_refused(v12):
+    other = _guide_services(v12, "S-HEALTH")[0]
+    with pytest.raises(builder.BuildError):
+        builder.assemble(v12, {"template_id": "T-GUIDE", "sector_id": "S-CIVIC", "language": "en", "service_card_ids": [other]})
+
+
+def test_every_job_and_topic_gets_the_state_rule(v12):
+    """The rule for all agents: never assume the state from the language, answer
+    national questions straight away, ask "Which state are you in?" once only when
+    the answer differs, and give the national answer for a state not covered."""
+    inbound = {"T-ANSWER", "T-GUIDE", "T-CONNECT"}
+    checked = 0
+    for t in v12["templates"].values():
+        if t.get("active", "Yes") != "Yes":
+            continue
+        for sid, s in v12["sectors"].items():
+            if s.get("active", "Yes") != "Yes":
+                continue
+            try:
+                config = builder.assemble(v12, {"template_id": t["template_id"], "sector_id": sid, "language": "hi"})
+            except builder.BuildError:
+                continue  # an outbound job with no sample case for this topic
+            _, state_text = builder.initial_state_text(v12, config, "Hello.")
+            prompt = builder.system_prompt(v12, config, "Hello.", state_text)
+            assert "Never assume the caller's state from their language. Answer national questions straight away." in prompt
+            assert 'ask once: "Which state are you in?"' in prompt
+            assert "give the national answer and say you don't have that state's details yet" in prompt
+            if t["template_id"] in inbound:
+                assert "<caller_state>not known yet</caller_state>" in prompt, (t["template_id"], sid)
+            checked += 1
+    assert checked >= 3 * 14

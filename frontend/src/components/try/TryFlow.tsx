@@ -107,6 +107,15 @@ function rememberBuilt(name: string): string[] {
  * way on after that is signing up, and every agent they built comes with them.
  * ``workspace`` is the Package Builder inside the sandbox: no allowances,
  * phone calls come from the sandbox's number, and agents save to Agents. */
+/** The services kept from before (same sector), else the one the prompt matched. */
+function guideServices(kept: string[], src: DemoSources): string[] {
+  const offered = (src.services ?? []).map((x) => x.card_id);
+  const still = kept.filter((id) => offered.includes(id));
+  if (still.length) return still;
+  const first = src.service_match ?? offered[0];
+  return first ? [first] : [];
+}
+
 export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) {
   const workspace = mode === "workspace";
   const router = useRouter();
@@ -232,7 +241,7 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
             audience: s.audience || src.audience || "",
             reminder: s.reminder || src.reminder || "",
             excludedCards: src.cards.items ? s.excludedCards.filter((id) => src.cards.items?.some((c) => c.card_id === id)) : s.excludedCards,
-            serviceCardId: s.serviceCardId && src.services?.some((x) => x.card_id === s.serviceCardId) ? s.serviceCardId : (src.service_match ?? src.services?.[0]?.card_id ?? null),
+            serviceCardIds: guideServices(s.serviceCardIds, src),
             surveyQuestions: null,
             complaintFlows: null,
           };
@@ -751,6 +760,18 @@ export function TryFlow({ mode = "public" }: { mode?: "public" | "workspace" }) 
           ) : undefined
         }
         extra={workspace ? <SaveToAgents onSave={() => void saveToAgents()} saving={saving} error={saveError} /> : null}
+        delivery={onPhone ? "phone" : "browser"}
+        onDelivery={
+          phoneAvailable
+            ? (d) => {
+                if (d === "browser") switchToBrowser();
+                else {
+                  setDelivery("phone");
+                  setStartError("");
+                }
+              }
+            : undefined
+        }
       />
     );
   } else if (stage === "call" && created && answers) {

@@ -35,6 +35,7 @@ class Answers(BaseModel):
     survey_questions: Optional[list[str]] = Field(default=None, max_length=8)
     complaint_flows: Optional[list[str]] = Field(default=None, max_length=16)
     service_card_id: Optional[str] = Field(default=None, max_length=40)
+    service_card_ids: Optional[list[str]] = Field(default=None, max_length=120)
 
     def as_dict(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)

@@ -42,7 +42,8 @@ export interface Setup {
   surveyQuestions: string[] | null;
   /** null = every complaint type. */
   complaintFlows: string[] | null;
-  serviceCardId: string | null;
+  /** Guides: the services it walks people through. */
+  serviceCardIds: string[];
 }
 
 export function newSetup(templateId: string): Setup {
@@ -60,7 +61,7 @@ export function newSetup(templateId: string): Setup {
     ifCantMakeIt: "reschedule",
     surveyQuestions: null,
     complaintFlows: null,
-    serviceCardId: null,
+    serviceCardIds: [],
   };
 }
 
@@ -92,7 +93,7 @@ export function toAnswers(s: Setup): DemoAnswers | null {
     ...(job === "T-REMIND" ? { reminder: s.reminder.trim(), if_cant_make_it: s.ifCantMakeIt } : {}),
     ...(job === "T-COLLECT" && s.surveyQuestions ? { survey_questions: s.surveyQuestions.map((q) => q.trim()).filter(Boolean) } : {}),
     ...(job === "T-RESOLVE" && s.complaintFlows ? { complaint_flows: s.complaintFlows } : {}),
-    ...(job === "T-GUIDE" && s.serviceCardId ? { service_card_id: s.serviceCardId } : {}),
+    ...(job === "T-GUIDE" && s.serviceCardIds.length ? { service_card_id: s.serviceCardIds[0], service_card_ids: s.serviceCardIds } : {}),
   };
 }
 
@@ -645,42 +646,78 @@ function KnowledgePanel({
 
 function ServicePicker({ sources, setup, onSetup }: { sources: DemoSources; setup: Setup; onSetup: (patch: Partial<Setup>) => void }) {
   const services = sources.services ?? [];
-  const chosen = services.find((s) => s.card_id === setup.serviceCardId);
+  const [open, setOpen] = useState<string | null>(null);
   if (!services.length) return <p className="m-0 text-[14.5px] text-v-muted-2">No service cards for this sector yet; the agent will use the sector&apos;s knowledge.</p>;
+  const chosen = setup.serviceCardIds;
+  const all = services.every((s) => chosen.includes(s.card_id));
+  const toggle = (id: string) =>
+    onSetup({ serviceCardIds: chosen.includes(id) ? chosen.filter((c) => c !== id) : services.map((s) => s.card_id).filter((c) => c === id || chosen.includes(c)) });
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-[13.5px] text-v-muted-2">
+          {!chosen.length ? "Pick one or more" : chosen.length === 1 ? `1 of ${services.length} chosen` : `${chosen.length} of ${services.length} chosen · it asks callers which one they need`}
+        </span>
+        <button
+          type="button"
+          onClick={() => onSetup({ serviceCardIds: all ? [] : services.map((s) => s.card_id) })}
+          className="inline-flex items-center gap-1.5 rounded-full border border-v-line bg-white px-3.5 py-1.5 text-[13.5px] font-semibold text-v-fg transition-colors hover:border-v-line-strong"
+        >
+          {all ? <X className="size-3.5" strokeWidth={2.2} /> : <Check className="size-3.5" strokeWidth={2.4} />}
+          {all ? "Clear all" : "Select all"}
+        </button>
+      </div>
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {services.map((s) => {
-          const on = s.card_id === setup.serviceCardId;
+          const on = chosen.includes(s.card_id);
+          const shown = open === s.card_id;
+          const details = (
+            [
+              ["Steps", s.steps],
+              ["Documents", s.documents],
+              ["Fee and time", s.fee_and_time],
+              ["Where to go", s.where_to_go],
+            ] as const
+          ).filter(([, v]) => v);
           return (
-            <button key={s.card_id} type="button" aria-pressed={on} onClick={() => onSetup({ serviceCardId: s.card_id })} className={choiceClass(on)}>
-              <span className="flex items-center gap-1.5 text-[15px] font-semibold leading-snug">
-                {s.title} {on ? <Check className="size-4 shrink-0" strokeWidth={2.6} /> : null}
-              </span>
-              <StatusTag status={s.status} />
-            </button>
+            <div key={s.card_id} className={`${choiceClass(on)} gap-1 ${shown ? "sm:col-span-2" : ""}`}>
+              <button type="button" aria-pressed={on} onClick={() => toggle(s.card_id)} className="flex w-full items-start gap-3 text-left">
+                <span
+                  aria-hidden
+                  className={`mt-[3px] flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border ${on ? "border-v-fg bg-v-fg text-white" : "border-v-line-strong bg-white"}`}
+                >
+                  {on ? <Check className="size-3" strokeWidth={3} /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-[15px] font-semibold leading-snug">{s.title}</span>
+                  <StatusTag status={s.status} />
+                </span>
+              </button>
+              {details.length ? (
+                <button
+                  type="button"
+                  aria-expanded={shown}
+                  onClick={() => setOpen(shown ? null : s.card_id)}
+                  className="ml-[30px] mt-1 inline-flex items-center gap-1 text-[13px] font-semibold text-v-accent hover:text-v-accent-deep"
+                >
+                  {shown ? "Hide the card" : "See the card"}
+                  <ChevronDown className={`size-3.5 transition-transform ${shown ? "rotate-180" : ""}`} strokeWidth={2.2} />
+                </button>
+              ) : null}
+              {shown ? (
+                <dl className="m-0 ml-[30px] mt-2 grid self-stretch grid-cols-1 gap-x-6 gap-y-3 border-t border-v-line pt-3 sm:grid-cols-[120px_1fr]">
+                  {details.map(([k, v]) => (
+                    <div key={k} className="contents">
+                      <dt className="text-[13px] text-v-muted-2">{k}</dt>
+                      <dd className="m-0 whitespace-pre-line text-[14px] leading-relaxed">{v.replace(/\s(?=\d+\.\s)/g, "\n")}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </div>
           );
         })}
       </div>
-      {chosen ? (
-        <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-3 rounded-v-xl border border-v-line bg-white px-5 py-4 sm:grid-cols-[140px_1fr]">
-          {(
-            [
-              ["Steps", chosen.steps],
-              ["Documents", chosen.documents],
-              ["Fee and time", chosen.fee_and_time],
-              ["Where to go", chosen.where_to_go],
-            ] as const
-          )
-            .filter(([, v]) => v)
-            .map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-[13.5px] text-v-muted-2">{k}</dt>
-                <dd className="m-0 whitespace-pre-line text-[14.5px] leading-relaxed">{v.replace(/\s(?=\d+\.\s)/g, "\n")}</dd>
-              </div>
-            ))}
-        </dl>
-      ) : null}
     </div>
   );
 }
@@ -781,7 +818,7 @@ export function KnowledgeQuestion({
     let partReady = true;
     if (job === "GUIDE") {
       part = <ServicePicker sources={sources} setup={setup} onSetup={onSetup} />;
-      partReady = !(sources.services ?? []).length || Boolean(setup.serviceCardId);
+      partReady = !(sources.services ?? []).length || setup.serviceCardIds.length > 0;
     } else if (job === "RESOLVE") {
       part = <ComplaintPicker sources={sources} setup={setup} onSetup={onSetup} />;
       const offered = (sources.complaints ?? []).length;

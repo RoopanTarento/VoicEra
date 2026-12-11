@@ -123,6 +123,8 @@ export interface DemoAnswers {
   survey_questions?: string[];
   complaint_flows?: string[];
   service_card_id?: string;
+  /** Guides: the services it walks people through (several, or all). */
+  service_card_ids?: string[];
 }
 
 export interface RouteResult {

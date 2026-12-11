@@ -452,12 +452,18 @@ def assemble(snap: dict[str, Any], answers: dict[str, Any], session_cards: list[
             flow_ids = [f for f in flow_ids if f not in offered or f in chosen]
     if template_id == "T-GUIDE":
         services = [c for c in cards_for(snap, sector_id) if snap["cards"][c]["type"] == "Service"]
-        chosen_service = str(answers.get("service_card_id") or "") or best_card(snap, services, topic) or ""
-        if chosen_service and chosen_service not in services:
+        many = answers.get("service_card_ids")
+        if isinstance(many, list) and many:
+            chosen_services = list(dict.fromkeys(str(c) for c in many))
+        else:
+            one = str(answers.get("service_card_id") or "") or best_card(snap, services, topic) or ""
+            chosen_services = [one] if one else []
+        if any(c not in services for c in chosen_services):
             raise BuildError("Pick a service from the list.")
-        config["options"]["service_card_id"] = chosen_service or None
-        if chosen_service and chosen_service not in config["card_ids"]:
-            config["card_ids"].append(chosen_service)
+        # One service: the greeting names it. Several: the agent asks which one.
+        config["options"]["service_card_id"] = chosen_services[0] if len(chosen_services) == 1 else None
+        config["options"]["service_card_ids"] = chosen_services
+        config["card_ids"] += [c for c in chosen_services if c not in config["card_ids"]]
 
     config["flows"] = flow_ids
     config["card_ids"] += [c for c in flow_cards(snap, flow_ids) if c not in config["card_ids"]]
@@ -476,6 +482,28 @@ def assemble(snap: dict[str, Any], answers: dict[str, Any], session_cards: list[
     return config
 
 
+def _guide_services(config: dict[str, Any]) -> list[str]:
+    """The services a Guides agent was set up for (older configs keep just one)."""
+    options = config.get("options") or {}
+    many = options.get("service_card_ids")
+    if isinstance(many, list):
+        return [str(c) for c in many]
+    return [options["service_card_id"]] if options.get("service_card_id") else []
+
+
+def _guide_services_line(snap: dict[str, Any], config: dict[str, Any]) -> str:
+    chosen = [c for c in _guide_services(config) if c in snap["cards"]]
+    if not chosen:
+        return ""
+    if len(chosen) == 1:
+        return f"\n\nThe builder set this agent up for: {snap['cards'][chosen[0]]['title']} ({chosen[0]})."
+    names = "; ".join(f"{snap['cards'][c]['title']} ({c})" for c in chosen)
+    return (
+        f"\n\nThe builder set this agent up for {len(chosen)} services: {names}. "
+        "Ask which one the caller needs, then follow that card."
+    )
+
+
 def fill_values(snap: dict[str, Any], config: dict[str, Any]) -> dict[str, str]:
     """Values for {sector}, {name}, {date}, ... in greetings, questions and rules."""
     s = sector(snap, config["sector_id"])
@@ -488,6 +516,10 @@ def fill_values(snap: dict[str, Any], config: dict[str, Any]) -> dict[str, str]:
     service = ""
     if options.get("service_card_id"):
         service = _sentence_case_name(snap["cards"][options["service_card_id"]]["title"])
+    elif len(_guide_services(config)) > 1:
+        # Several services: the greeting names the sector's services instead.
+        name = s["name"].lower()
+        service = name if name.endswith("services") else f"{name} services"
     person = record["person"] if record else (FALLBACK_PERSON if config["template_id"] in ("T-REMIND", "T-COLLECT") else "")
     values = {
         "language": LANGUAGE_NAMES.get(config.get("language") or "", ""),
@@ -624,8 +656,8 @@ def system_prompt(snap: dict[str, Any], config: dict[str, Any], opening: str, st
             "\n\n# Uploaded knowledge\nCards whose status is \"Uploaded\" come from a document or link the builder added. "
             "They are not checked: treat them like \"Partly verified\"."
         )
-    if config["template_id"] == "T-GUIDE" and (config.get("options") or {}).get("service_card_id"):
-        block += f"\n\nThe builder set this agent up for: {snap['cards'][config['options']['service_card_id']]['title']} ({config['options']['service_card_id']})."
+    if config["template_id"] == "T-GUIDE":
+        block += _guide_services_line(snap, config)
     if config.get("topic"):
         block += f"\n\nWhat the builder said this agent is for: {config['topic']}"
 
